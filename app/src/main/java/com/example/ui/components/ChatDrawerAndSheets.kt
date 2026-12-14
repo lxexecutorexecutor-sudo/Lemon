@@ -788,7 +788,7 @@ fun DeviceAccountAndNotificationsSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Text(
-                text = "Actualizaciones (GitHub)",
+                text = "Actualizaciones",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -813,7 +813,7 @@ fun DeviceAccountAndNotificationsSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         val updateSubtitle = when (appUpdateState) {
-                            is AppUpdateState.Checking -> "Revisando GitHub Releases…"
+                            is AppUpdateState.Checking -> "Buscando actualizaciones…"
                             is AppUpdateState.Available -> "Nueva versión ${appUpdateState.release.tagName} disponible"
                             is AppUpdateState.Downloading -> "Descargando actualización (${appUpdateState.percent}%)…"
                             is AppUpdateState.ReadyToInstall -> "Actualización ${appUpdateState.release.tagName} lista para instalar"
@@ -821,9 +821,9 @@ fun DeviceAccountAndNotificationsSheet(
                             is AppUpdateState.NotConfigured -> appUpdateState.message
                             is AppUpdateState.Error -> appUpdateState.message
                             AppUpdateState.Idle -> if (isUpdateRepoConfigured) {
-                                "Conectado a GitHub Releases"
+                                "Actualizaciones automáticas activas"
                             } else {
-                                "Falta indicar tu repositorio en AppUpdateManager.kt"
+                                "Listo para buscar nuevas versiones"
                             }
                         }
                         Text(

@@ -22,7 +22,6 @@ import com.example.data.gguf.CuratedGgufPreset
 import com.example.data.gguf.GgufDownloadState
 import com.example.data.gguf.LocalGgufModel
 import com.example.ui.LumenUiState
-import com.example.ui.components.AppUpdateBanner
 import com.example.ui.components.ChatComposer
 import com.example.ui.components.ChatEmptyState
 import com.example.ui.components.ChatMessageList
@@ -63,9 +62,7 @@ fun ChatScreen(
     onSaveSystemPrompt: (String) -> Unit,
     onCheckForUpdate: () -> Unit,
     onStartAppUpdate: () -> Unit,
-    onInstallPendingUpdate: () -> Unit,
-    onCancelAppUpdate: () -> Unit,
-    onDismissAppUpdate: () -> Unit
+    onInstallPendingUpdate: () -> Unit
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -125,12 +122,14 @@ fun ChatScreen(
                 },
                 bottomBar = {
                     val downloadingState = state.ggufDownloadState as? GgufDownloadState.Downloading
+                    val pausedState = state.ggufDownloadState as? GgufDownloadState.Paused
                     ChatComposer(
                         text = state.composerText,
                         isGenerating = state.isGenerating,
                         isChatUnlocked = state.isOfflineModelReady,
                         isDownloading = downloadingState != null,
                         downloadPercent = downloadingState?.percent ?: 0,
+                        pausedPercent = pausedState?.percent,
                         onTextChanged = onComposerChanged,
                         onSend = { onSendMessage(null) },
                         onStop = onStopGeneration,
@@ -145,21 +144,19 @@ fun ChatScreen(
                         .padding(innerPadding),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    AppUpdateBanner(
-                        updateState = state.appUpdateState,
-                        onUpdateClick = onStartAppUpdate,
-                        onInstallClick = onInstallPendingUpdate,
-                        onCancelDownload = onCancelAppUpdate,
-                        onDismiss = onDismissAppUpdate
-                    )
                     if (state.messages.isEmpty()) {
+                        val resumeTargetPreset = when (val dl = state.ggufDownloadState) {
+                            is GgufDownloadState.Paused -> state.curatedPresets.firstOrNull { it.fileName == dl.fileName }
+                            else -> state.curatedPresets.firstOrNull { (state.partialGgufBytes[it.fileName] ?: 0L) > 0L }
+                        } ?: state.curatedPresets.firstOrNull()
+
                         ChatEmptyState(
                             engineState = state.ggufEngineState,
                             downloadState = state.ggufDownloadState,
                             hasInstalledModels = state.installedGgufModels.isNotEmpty(),
                             onOpenGgufSheet = { showGgufSheet = true },
                             onDownloadDefaultModel = {
-                                state.curatedPresets.firstOrNull()?.let(onDownloadPresetGguf)
+                                resumeTargetPreset?.let(onDownloadPresetGguf)
                             },
                             onActivateInstalledModel = {
                                 state.installedGgufModels.firstOrNull()?.let(onActivateGgufModel)
@@ -252,6 +249,7 @@ fun ChatScreen(
     if (showGgufSheet) {
         GgufModelsBottomSheet(
             installedModels = state.installedGgufModels,
+            partialBytesMap = state.partialGgufBytes,
             curatedPresets = state.curatedPresets,
             downloadState = state.ggufDownloadState,
             engineState = state.ggufEngineState,

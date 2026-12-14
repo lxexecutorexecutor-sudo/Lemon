@@ -57,7 +57,10 @@ sealed interface AppUpdateState {
 
     data object UpToDate : AppUpdateState
     data class NotConfigured(val message: String) : AppUpdateState
-    data class Error(val message: String) : AppUpdateState
+    data class Error(
+        val message: String,
+        val retryRelease: GitHubReleaseInfo? = null
+    ) : AppUpdateState
 }
 
 enum class InstallLaunchResult {
@@ -99,7 +102,7 @@ class AppUpdateManager private constructor(context: Context) {
         if (!isRepoConfigured()) {
             if (!silent) {
                 _updateState.value = AppUpdateState.NotConfigured(
-                    "Falta configurar tu repositorio en AppUpdateManager.kt (ej. \"usuario/lumen-ai\")."
+                    "Servicio de actualizaciones no disponible."
                 )
             }
             return@withContext
@@ -120,10 +123,14 @@ class AppUpdateManager private constructor(context: Context) {
                 .build()
 
             client.newCall(request).execute().use { response ->
+                if (response.code == 404) {
+                    _updateState.value = if (silent) AppUpdateState.Idle else AppUpdateState.UpToDate
+                    return@withContext
+                }
                 if (!response.isSuccessful) {
                     if (!silent) {
                         _updateState.value = AppUpdateState.Error(
-                            "No se pudo revisar GitHub (HTTP ${response.code})."
+                            "No se pudo verificar si hay actualizaciones (HTTP ${response.code})."
                         )
                     }
                     return@withContext
@@ -173,12 +180,16 @@ class AppUpdateManager private constructor(context: Context) {
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         _updateState.value = AppUpdateState.Error(
-                            "No se pudo descargar la actualización (HTTP ${response.code})."
+                            message = "No se pudo descargar la actualización (HTTP ${response.code}).",
+                            retryRelease = release
                         )
                         return@launch
                     }
                     val body = response.body ?: run {
-                        _updateState.value = AppUpdateState.Error("Respuesta vacía al descargar APK.")
+                        _updateState.value = AppUpdateState.Error(
+                            message = "Respuesta vacía al descargar la actualización.",
+                            retryRelease = release
+                        )
                         return@launch
                     }
                     val contentLength = body.contentLength()
@@ -220,7 +231,8 @@ class AppUpdateManager private constructor(context: Context) {
                 if (!hasValidApkZipHeader(partFile)) {
                     partFile.delete()
                     _updateState.value = AppUpdateState.Error(
-                        "El archivo descargado de GitHub no es un APK válido."
+                        message = "El archivo de actualización descargado no es válido.",
+                        retryRelease = release
                     )
                     return@launch
                 }
@@ -239,7 +251,8 @@ class AppUpdateManager private constructor(context: Context) {
             } catch (e: Exception) {
                 partFile.delete()
                 _updateState.value = AppUpdateState.Error(
-                    e.localizedMessage ?: "Error al descargar la actualización."
+                    message = e.localizedMessage ?: "Error al descargar la actualización.",
+                    retryRelease = release
                 )
             }
         }
@@ -312,9 +325,7 @@ class AppUpdateManager private constructor(context: Context) {
     }
 
     companion object {
-        // Configura aquí tu repositorio de GitHub en formato "usuario/repositorio"
-        // Ejemplo: "juanperez/lumen-ai"
-        const val GITHUB_REPO = ""
+        private const val GITHUB_REPO = "lxexecutorexecutor-sudo/Lemon"
 
         @Volatile
         private var INSTANCE: AppUpdateManager? = null

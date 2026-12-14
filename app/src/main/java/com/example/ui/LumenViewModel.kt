@@ -1,6 +1,10 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AiRepository
@@ -58,11 +62,13 @@ data class LumenUiState(
     val hasNotificationPermission: Boolean = false,
     val pushBanner: InAppPushBanner? = null,
     val installedGgufModels: List<LocalGgufModel> = emptyList(),
+    val partialGgufBytes: Map<String, Long> = emptyMap(),
     val curatedPresets: List<CuratedGgufPreset> = emptyList(),
     val ggufDownloadState: GgufDownloadState = GgufDownloadState.Idle,
     val ggufEngineState: GgufEngineState = GgufEngineState.Unloaded,
     val appUpdateState: AppUpdateState = AppUpdateState.Idle,
-    val isUpdateRepoConfigured: Boolean = false
+    val isUpdateRepoConfigured: Boolean = false,
+    val isOnline: Boolean = false
 ) {
     val isOfflineModelReady: Boolean
         get() = ggufEngineState is GgufEngineState.Ready
@@ -89,9 +95,11 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         LumenNotificationHelper.hasNotificationPermission(application)
     )
     private val _pushBanner = MutableStateFlow<InAppPushBanner?>(null)
+    private val _isOnline = MutableStateFlow(checkCurrentlyOnline(application))
 
     private var generationJob: Job? = null
     private var bannerJob: Job? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val accountFlow = repository.accountFlow.stateIn(
         scope = viewModelScope,
@@ -130,9 +138,11 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         _hasNotificationPermission,
         _pushBanner,
         ggufModelManager.installedModels,
+        ggufModelManager.partialDownloads,
         ggufModelManager.downloadState,
         offlineEngine.engineState,
-        appUpdateManager.updateState
+        appUpdateManager.updateState,
+        _isOnline
     ) { values ->
         val account = values[0] as DeviceAccount?
         @Suppress("UNCHECKED_CAST")
@@ -150,9 +160,12 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         val pushBanner = values[10] as InAppPushBanner?
         @Suppress("UNCHECKED_CAST")
         val installedModels = values[11] as List<LocalGgufModel>
-        val downloadState = values[12] as GgufDownloadState
-        val engineState = values[13] as GgufEngineState
-        val appUpdateState = values[14] as AppUpdateState
+        @Suppress("UNCHECKED_CAST")
+        val partialBytes = values[12] as Map<String, Long>
+        val downloadState = values[13] as GgufDownloadState
+        val engineState = values[14] as GgufEngineState
+        val appUpdateState = values[15] as AppUpdateState
+        val isOnline = values[16] as Boolean
 
         val filteredConversations = if (searchQuery.isBlank()) {
             conversations
@@ -175,18 +188,21 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
             hasNotificationPermission = hasNotifPerm,
             pushBanner = pushBanner,
             installedGgufModels = installedModels,
+            partialGgufBytes = partialBytes,
             curatedPresets = ggufModelManager.curatedPresets,
             ggufDownloadState = downloadState,
             ggufEngineState = engineState,
             appUpdateState = appUpdateState,
-            isUpdateRepoConfigured = appUpdateManager.isRepoConfigured()
+            isUpdateRepoConfigured = appUpdateManager.isRepoConfigured(),
+            isOnline = isOnline
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = LumenUiState(
             curatedPresets = ggufModelManager.curatedPresets,
-            isUpdateRepoConfigured = appUpdateManager.isRepoConfigured()
+            isUpdateRepoConfigured = appUpdateManager.isRepoConfigured(),
+            isOnline = _isOnline.value
         )
     )
 
@@ -220,14 +236,63 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        registerNetworkMonitor()
         viewModelScope.launch {
-            appUpdateManager.checkForUpdate(silent = true)
+            if (_isOnline.value) {
+                appUpdateManager.checkForUpdate(silent = true)
+            }
         }
     }
 
     override fun onCleared() {
         super.onCleared()
+        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        networkCallback?.let { cb ->
+            runCatching { cm?.unregisterNetworkCallback(cb) }
+        }
         offlineEngine.release()
+    }
+
+    private fun registerNetworkMonitor() {
+        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val wasOffline = !_isOnline.value
+                _isOnline.value = true
+                if (wasOffline || appUpdateManager.updateState.value is AppUpdateState.Idle ||
+                    appUpdateManager.updateState.value is AppUpdateState.UpToDate
+                ) {
+                    viewModelScope.launch {
+                        appUpdateManager.checkForUpdate(silent = true)
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                _isOnline.value = checkCurrentlyOnline(getApplication())
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                val hasInternet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                val wasOffline = !_isOnline.value
+                _isOnline.value = hasInternet
+                if (hasInternet && wasOffline) {
+                    viewModelScope.launch {
+                        appUpdateManager.checkForUpdate(silent = true)
+                    }
+                }
+            }
+        }
+        networkCallback = callback
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
+    }
+
+    private fun checkCurrentlyOnline(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val activeNetwork = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     fun refreshNotificationPermission() {
@@ -389,6 +454,10 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
                     title = "Descarga en progreso (${downloadState.percent}%)",
                     message = "Espera a que ${downloadState.displayName} llegue al 100 % para chatear."
                 )
+                downloadState is GgufDownloadState.Paused -> showInAppBanner(
+                    title = "Descarga guardada al ${downloadState.percent}%",
+                    message = "Reanuda ${downloadState.displayName} para completarlo y chatear."
+                )
                 offlineEngine.engineState.value is GgufEngineState.Loading -> showInAppBanner(
                     title = "Preparando modelo",
                     message = "Espera unos segundos mientras se carga en memoria."
@@ -543,7 +612,7 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
                     message = "Ya tienes la última versión disponible."
                 )
                 is AppUpdateState.NotConfigured -> showInAppBanner(
-                    title = "GitHub pendiente",
+                    title = "Actualizaciones",
                     message = st.message
                 )
                 is AppUpdateState.Error -> showInAppBanner(
@@ -556,9 +625,13 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startAppUpdate() {
-        val available = appUpdateManager.updateState.value as? AppUpdateState.Available ?: return
+        val release = when (val st = appUpdateManager.updateState.value) {
+            is AppUpdateState.Available -> st.release
+            is AppUpdateState.Error -> st.retryRelease
+            else -> null
+        } ?: return
         viewModelScope.launch {
-            val apkFile = appUpdateManager.downloadAndPrepareUpdate(available.release)
+            val apkFile = appUpdateManager.downloadAndPrepareUpdate(release)
             if (apkFile != null) {
                 installPendingUpdate()
             }
@@ -575,24 +648,24 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
             )
             InstallLaunchResult.Failed -> showInAppBanner(
                 title = "No se pudo instalar",
-                message = "Toca 'Instalar ahora' para reintentar abrir el instalador."
+                message = "Toca 'Instalar actualización' para reintentar abrir el instalador."
             )
         }
     }
 
     fun onAppResumed() {
+        val onlineNow = checkCurrentlyOnline(getApplication())
+        _isOnline.value = onlineNow
         val ready = appUpdateManager.updateState.value as? AppUpdateState.ReadyToInstall
         if (ready != null && appUpdateManager.canRequestPackageInstalls()) {
             appUpdateManager.launchApkInstaller(ready.apkFile)
+        } else if (onlineNow && (appUpdateManager.updateState.value is AppUpdateState.Idle ||
+                appUpdateManager.updateState.value is AppUpdateState.UpToDate)
+        ) {
+            viewModelScope.launch {
+                appUpdateManager.checkForUpdate(silent = true)
+            }
         }
-    }
-
-    fun cancelAppUpdateDownload() {
-        appUpdateManager.cancelDownload()
-    }
-
-    fun dismissAppUpdate() {
-        appUpdateManager.dismissUpdatePrompt()
     }
 
     private fun showInAppBanner(title: String, message: String) {

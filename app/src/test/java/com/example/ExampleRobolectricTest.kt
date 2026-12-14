@@ -102,4 +102,42 @@ class ExampleRobolectricTest {
         val sameVersion = AppUpdateManager.parseLatestReleaseJson(json, "1.2", 2)
         assertNull(sameVersion)
     }
+
+    @Test
+    fun `partial model file preserves paused progress and parses content range`() {
+        assertEquals(2048L, GgufModelManager.parseContentRangeTotal("bytes 100-999/2048"))
+        assertEquals(491520L, GgufModelManager.parseContentRangeTotal("bytes */491520"))
+        assertEquals(-1L, GgufModelManager.parseContentRangeTotal("bytes 0-10/*"))
+        assertEquals(-1L, GgufModelManager.parseContentRangeTotal(null))
+
+        val paused = com.example.data.gguf.GgufDownloadState.Paused(
+            displayName = "Qwen2.5-0.5B-Instruct",
+            fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            downloadedBytes = 250L,
+            totalBytes = 1000L
+        )
+        assertEquals(25, paused.percent)
+        assertEquals(0.25f, paused.progress, 0.001f)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val ggufManager = GgufModelManager.getInstance(context)
+        val firstPreset = ggufManager.curatedPresets.first()
+        val modelsDir = java.io.File(context.filesDir, "gguf_models").apply { mkdirs() }
+        val partFile = java.io.File(modelsDir, "${firstPreset.fileName}.part")
+        val savedBytes = firstPreset.expectedSizeBytes / 2L
+        java.io.RandomAccessFile(partFile, "rw").use { it.setLength(savedBytes) }
+
+        try {
+            ggufManager.clearDownloadStatus()
+            assertEquals(savedBytes, ggufManager.getPartialBytes(firstPreset.fileName))
+            assertEquals(savedBytes, ggufManager.partialDownloads.value[firstPreset.fileName])
+            val restored = ggufManager.downloadState.value as? com.example.data.gguf.GgufDownloadState.Paused
+            assertNotNull(restored)
+            assertEquals(firstPreset.fileName, restored?.fileName)
+            assertEquals(50, restored?.percent)
+        } finally {
+            partFile.delete()
+            ggufManager.clearDownloadStatus()
+        }
+    }
 }

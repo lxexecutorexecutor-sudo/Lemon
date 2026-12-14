@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.LumenViewModel
+import com.example.ui.components.MandatoryAppUpdateDialog
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.LumenTheme
@@ -133,10 +134,15 @@ private fun LumenAppRoot(
                 onSaveSystemPrompt = viewModel::updateCustomSystemPrompt,
                 onCheckForUpdate = viewModel::checkForAppUpdate,
                 onStartAppUpdate = viewModel::startAppUpdate,
-                onInstallPendingUpdate = viewModel::installPendingUpdate,
-                onCancelAppUpdate = viewModel::cancelAppUpdateDownload,
-                onDismissAppUpdate = viewModel::dismissAppUpdate
+                onInstallPendingUpdate = viewModel::installPendingUpdate
             )
         }
     }
+
+    MandatoryAppUpdateDialog(
+        updateState = uiState.appUpdateState,
+        isOnline = uiState.isOnline,
+        onUpdateClick = viewModel::startAppUpdate,
+        onInstallClick = viewModel::installPendingUpdate
+    )
 }

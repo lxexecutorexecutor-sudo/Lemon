@@ -94,6 +94,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -190,6 +192,7 @@ fun LumenTopBar(
                     }
                     val badgeLabel = when {
                         downloadState is GgufDownloadState.Downloading -> "${downloadState.percent}%"
+                        downloadState is GgufDownloadState.Paused -> "${downloadState.percent}% pausado"
                         engineState is GgufEngineState.Ready -> {
                             if (engineState.model.fileName.contains("qwen2.5-0.5b", ignoreCase = true)) {
                                 "Qwen2.5-0.5B"
@@ -583,7 +586,114 @@ private fun ModelSetupGateCard(
                             .fillMaxWidth()
                             .testTag("empty_cancel_download_button")
                     ) {
-                        Text("Cancelar descarga")
+                        Text("Pausar y guardar progreso")
+                    }
+                }
+
+                downloadState is GgufDownloadState.Paused -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = downloadState.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Descarga pausada · Progreso guardado",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.background,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Text(
+                                text = "${downloadState.percent}% guardado",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { downloadState.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "0%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val sizeText = if (downloadState.totalBytes > 0L) {
+                            "${formatMegabytes(downloadState.downloadedBytes)} / ${formatMegabytes(downloadState.totalBytes)}"
+                        } else {
+                            formatMegabytes(downloadState.downloadedBytes)
+                        }
+                        Text(
+                            text = sizeText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "100%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Text(
+                        text = "Tu descarga quedó guardada. Cuando quieras puedes continuarla desde el ${downloadState.percent}%.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Button(
+                        onClick = onDownloadDefaultModel,
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("empty_resume_download_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Reanudar descarga (${downloadState.percent}%)")
+                    }
+
+                    TextButton(
+                        onClick = onOpenGgufSheet,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .testTag("empty_open_models_button")
+                    ) {
+                        Text("Ver todos los modelos")
                     }
                 }
 
@@ -643,7 +753,7 @@ private fun ModelSetupGateCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Reintentar Qwen2.5-0.5B-Instruct (491 MB)")
+                        Text("Reanudar descarga")
                     }
                 }
 
@@ -981,6 +1091,7 @@ fun ChatComposer(
     isChatUnlocked: Boolean,
     isDownloading: Boolean,
     downloadPercent: Int,
+    pausedPercent: Int? = null,
     onTextChanged: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
@@ -1060,6 +1171,7 @@ fun ChatComposer(
                     if (text.isEmpty() || !isChatUnlocked) {
                         val hintText = when {
                             !isChatUnlocked && isDownloading -> "Descargando modelo ($downloadPercent%)…"
+                            !isChatUnlocked && pausedPercent != null -> "Descarga guardada ($pausedPercent%) · Toca para reanudar"
                             !isChatUnlocked -> "Descarga Qwen2.5-0.5B-Instruct para chatear"
                             else -> stringResource(R.string.chat_placeholder)
                         }
@@ -1221,166 +1333,225 @@ fun FloatingPushBanner(
 }
 
 @Composable
-fun AppUpdateBanner(
+fun MandatoryAppUpdateDialog(
     updateState: AppUpdateState,
+    isOnline: Boolean,
     onUpdateClick: () -> Unit,
-    onInstallClick: () -> Unit,
-    onCancelDownload: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    onInstallClick: () -> Unit
 ) {
-    val visible = updateState is AppUpdateState.Available ||
-        updateState is AppUpdateState.Downloading ||
-        updateState is AppUpdateState.ReadyToInstall
+    val shouldShow = when (updateState) {
+        is AppUpdateState.ReadyToInstall -> true
+        is AppUpdateState.Available,
+        is AppUpdateState.Downloading -> isOnline
+        is AppUpdateState.Error -> isOnline && updateState.retryRelease != null
+        else -> false
+    }
+    if (!shouldShow) return
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(240)) + slideInVertically(initialOffsetY = { -it / 2 }),
-        exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { -it / 2 }),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = LumenEmeraldSoft,
-            border = BorderStroke(1.dp, LumenEmerald.copy(alpha = 0.35f)),
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 580.dp)
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center
         ) {
-            when (updateState) {
-                is AppUpdateState.Available -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = LumenEmeraldSoft,
+                        border = BorderStroke(1.dp, LumenEmerald.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(56.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CloudDownload,
-                            contentDescription = null,
-                            tint = LumenEmeraldDark,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Actualización disponible (${updateState.release.tagName})",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = LumenEmeraldDark,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val notes = updateState.release.changelog.ifBlank {
-                                "Toca Actualizar para instalar la nueva versión."
-                            }
-                            Text(
-                                text = notes,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Button(
-                            onClick = onUpdateClick,
-                            shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("app_update_now_button")
-                        ) {
-                            Text("Actualizar", style = MaterialTheme.typography.labelLarge)
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(32.dp)
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Ocultar actualización",
+                                imageVector = Icons.Outlined.CloudDownload,
+                                contentDescription = null,
                                 tint = LumenEmeraldDark,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(28.dp)
                             )
                         }
                     }
-                }
 
-                is AppUpdateState.Downloading -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                    when (updateState) {
+                        is AppUpdateState.Available -> {
                             Text(
-                                text = "Descargando ${updateState.release.tagName} (${updateState.percent}%)",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = LumenEmeraldDark
+                                text = "Actualización disponible",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
                             )
-                            TextButton(
-                                onClick = onCancelDownload,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = LumenEmeraldSoft
                             ) {
-                                Text("Cancelar")
+                                Text(
+                                    text = "Versión ${updateState.release.tagName}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = LumenEmeraldDark,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = updateState.release.changelog.ifBlank {
+                                    "Hay una nueva versión de Lumen AI lista para instalar y continuar."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(
+                                onClick = onUpdateClick,
+                                shape = RoundedCornerShape(26.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("mandatory_update_button")
+                            ) {
+                                Text("Actualizar ahora", style = MaterialTheme.typography.titleSmall)
                             }
                         }
-                        LinearProgressIndicator(
-                            progress = { updateState.progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(7.dp)
-                                .clip(RoundedCornerShape(4.dp)),
-                            color = LumenEmerald,
-                            trackColor = Color.White
-                        )
-                    }
-                }
 
-                is AppUpdateState.ReadyToInstall -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        is AppUpdateState.Downloading -> {
                             Text(
-                                text = "Actualización ${updateState.release.tagName} descargada",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = LumenEmeraldDark
+                                text = "Actualizando Lumen AI",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Lista para instalarse encima de esta versión.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                text = "Descargando versión ${updateState.release.tagName}…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
+                            LinearProgressIndicator(
+                                progress = { updateState.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "0%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${updateState.percent}%",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "100%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        Button(
-                            onClick = onInstallClick,
-                            shape = RoundedCornerShape(20.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("app_update_install_button")
-                        ) {
-                            Text("Instalar", style = MaterialTheme.typography.labelLarge)
+
+                        is AppUpdateState.ReadyToInstall -> {
+                            Text(
+                                text = "Actualización lista",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Toca instalar para completar la actualización a ${updateState.release.tagName} sin perder tus chats.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(
+                                onClick = onInstallClick,
+                                shape = RoundedCornerShape(26.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("mandatory_install_button")
+                            ) {
+                                Text("Instalar actualización", style = MaterialTheme.typography.titleSmall)
+                            }
                         }
+
+                        is AppUpdateState.Error -> {
+                            Text(
+                                text = "No se pudo completar",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = LumenErrorSoft,
+                                border = BorderStroke(1.dp, LumenError.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = updateState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = LumenError,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                            Button(
+                                onClick = onUpdateClick,
+                                shape = RoundedCornerShape(26.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("mandatory_retry_button")
+                            ) {
+                                Text("Reintentar actualización", style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+
+                        else -> Unit
                     }
                 }
-
-                else -> Unit
             }
         }
     }

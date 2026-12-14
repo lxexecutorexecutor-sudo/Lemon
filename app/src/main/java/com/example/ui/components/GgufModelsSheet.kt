@@ -70,6 +70,7 @@ import java.util.Locale
 @Composable
 fun GgufModelsBottomSheet(
     installedModels: List<LocalGgufModel>,
+    partialBytesMap: Map<String, Long> = emptyMap(),
     curatedPresets: List<CuratedGgufPreset>,
     downloadState: GgufDownloadState,
     engineState: GgufEngineState,
@@ -136,6 +137,7 @@ fun GgufModelsBottomSheet(
             if (selectedTab == 0) {
                 GgufDownloaderAndListTab(
                     installedModels = installedModels,
+                    partialBytesMap = partialBytesMap,
                     curatedPresets = curatedPresets,
                     downloadState = downloadState,
                     engineState = engineState,
@@ -237,6 +239,7 @@ private fun EngineStatusBanner(
 @Composable
 private fun GgufDownloaderAndListTab(
     installedModels: List<LocalGgufModel>,
+    partialBytesMap: Map<String, Long>,
     curatedPresets: List<CuratedGgufPreset>,
     downloadState: GgufDownloadState,
     engineState: GgufEngineState,
@@ -275,13 +278,99 @@ private fun GgufDownloaderAndListTab(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Descarga en segundo plano activa",
+                                    text = "Segundo plano activo · Puedes pausar y retomar después",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            TextButton(onClick = onCancelDownload) {
-                                Text("Cancelar")
+                            TextButton(
+                                onClick = onCancelDownload,
+                                modifier = Modifier.testTag("sheet_pause_download_button")
+                            ) {
+                                Text("Pausar")
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { downloadState.progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "0%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            val sizeLabel = if (downloadState.totalBytes > 0L) {
+                                "${downloadState.percent}% · ${formatBytes(downloadState.downloadedBytes)} / ${formatBytes(downloadState.totalBytes)}"
+                            } else {
+                                "${downloadState.percent}% · ${formatBytes(downloadState.downloadedBytes)}"
+                            }
+                            Text(
+                                text = sizeLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "100%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            is GgufDownloadState.Paused -> {
+                val matchingPreset = curatedPresets.firstOrNull { it.fileName == downloadState.fileName }
+                    ?: curatedPresets.firstOrNull()
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Pausado: ${downloadState.displayName}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Avance guardado al ${downloadState.percent}%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (matchingPreset != null) {
+                                Button(
+                                    onClick = { onDownloadPreset(matchingPreset) },
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = Color.White
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("sheet_resume_download_button")
+                                ) {
+                                    Text("Reanudar")
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
@@ -387,6 +476,13 @@ private fun GgufDownloaderAndListTab(
             val alreadyInstalled = installedModels.any { it.fileName == preset.fileName }
             val isThisDownloading = downloadState is GgufDownloadState.Downloading &&
                 downloadState.fileName == preset.fileName
+            val savedBytes = partialBytesMap[preset.fileName] ?: 0L
+            val hasSavedProgress = !alreadyInstalled && !isThisDownloading && savedBytes > 0L
+            val savedPercent = if (hasSavedProgress && preset.expectedSizeBytes > 0L) {
+                ((savedBytes * 100L) / preset.expectedSizeBytes).toInt().coerceIn(1, 99)
+            } else {
+                0
+            }
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = if (index == 0) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background,
@@ -416,7 +512,11 @@ private fun GgufDownloaderAndListTab(
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = preset.sizeLabel,
+                            text = if (hasSavedProgress) {
+                                "${preset.sizeLabel} · Guardado ${formatBytes(savedBytes)} ($savedPercent%)"
+                            } else {
+                                preset.sizeLabel
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -437,6 +537,7 @@ private fun GgufDownloaderAndListTab(
                             when {
                                 alreadyInstalled -> "Descargado"
                                 isThisDownloading -> "${downloadState.percent}%"
+                                hasSavedProgress -> "Reanudar $savedPercent%"
                                 else -> "Descargar"
                             }
                         )

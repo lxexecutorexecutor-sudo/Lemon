@@ -89,10 +89,16 @@ class GgufDownloadService : Service() {
                 }
 
                 ensureDownloadChannel()
+                val existingBytes = manager.getPartialBytes(fileName)
+                val initialPercent = if (expectedBytes > 0L && existingBytes > 0L) {
+                    ((existingBytes * 100L) / expectedBytes).toInt().coerceIn(0, 100)
+                } else {
+                    0
+                }
                 val initialNotification = buildProgressNotification(
                     displayName = displayName,
-                    percent = 0,
-                    downloadedBytes = 0L,
+                    percent = initialPercent,
+                    downloadedBytes = existingBytes,
                     totalBytes = expectedBytes
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -206,7 +212,7 @@ class GgufDownloadService : Service() {
             .setOngoing(true)
             .setProgress(100, percent, totalBytes <= 0L)
             .setContentIntent(openIntent)
-            .addAction(0, "Cancelar", cancelIntent)
+            .addAction(0, "Pausar", cancelIntent)
             .build()
     }
 
