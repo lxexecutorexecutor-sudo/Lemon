@@ -119,6 +119,7 @@ class AppUpdateManager private constructor(context: Context) {
             val request = Request.Builder()
                 .url(apiUrl)
                 .header("Accept", "application/vnd.github+json")
+                .header("Cache-Control", "no-cache")
                 .header("User-Agent", "LumenAI-Android/${BuildConfig.VERSION_NAME}")
                 .build()
 
