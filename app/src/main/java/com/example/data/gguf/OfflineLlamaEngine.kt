@@ -183,11 +183,11 @@ class OfflineLlamaEngine(private val context: Context) {
     private fun buildChatMlPrompt(
         latestUserPrompt: String,
         priorMessages: List<MessageEntity>,
-        systemPrompt: String
+        @Suppress("UNUSED_PARAMETER") systemPrompt: String
     ): String {
         val sb = StringBuilder()
         sb.append("<|im_start|>system\n")
-        sb.append(systemPrompt.trim()).append("\n")
+        sb.append(com.example.data.DeviceAccount.DEFAULT_SYSTEM_PROMPT).append("\n")
         sb.append("<|im_end|>\n")
 
         val recent = priorMessages.takeLast(6)

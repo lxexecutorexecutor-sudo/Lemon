@@ -27,18 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.WavingHand
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -166,7 +156,7 @@ fun LumenDrawerContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.EditNote,
+                        imageVector = AppIcons.EditNote,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
@@ -196,7 +186,7 @@ fun LumenDrawerContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Memory,
+                        imageVector = AppIcons.Memory,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
@@ -225,7 +215,7 @@ fun LumenDrawerContent(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            imageVector = AppIcons.ChatBubbleOutline,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                             modifier = Modifier.size(28.dp)
@@ -286,7 +276,7 @@ fun LumenDrawerContent(
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            imageVector = AppIcons.DeleteOutline,
                                             contentDescription = stringResource(R.string.cd_delete_chat),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(17.dp)
@@ -399,11 +389,7 @@ private fun groupConversationsByDate(
 fun QuickActionsBottomSheet(
     onDismiss: () -> Unit,
     onPickImages: () -> Unit,
-    onPickFiles: () -> Unit,
-    onOpenGgufModels: () -> Unit,
-    onSendTestNotification: () -> Unit,
-    onSchedule10sNotification: () -> Unit,
-    onOpenAccountSettings: () -> Unit
+    onPickFiles: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -418,15 +404,15 @@ fun QuickActionsBottomSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Adjuntar y acciones",
+                text = "Adjuntar",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
             QuickActionRow(
-                icon = Icons.Outlined.Image,
-                title = "Imágenes",
-                subtitle = "Elige fotos de tu galería para enviar al chat",
+                icon = AppIcons.Image,
+                title = "Imagen",
+                subtitle = "Elige una imagen de tu galería para enviar al chat",
                 testTagName = "quick_action_images",
                 onClick = {
                     onDismiss()
@@ -435,53 +421,13 @@ fun QuickActionsBottomSheet(
             )
 
             QuickActionRow(
-                icon = Icons.Outlined.AttachFile,
-                title = "Archivos",
+                icon = AppIcons.AttachFile,
+                title = "Archivo",
                 subtitle = "Videos, documentos, PDF, audio o cualquier archivo",
                 testTagName = "quick_action_files",
                 onClick = {
                     onDismiss()
                     onPickFiles()
-                }
-            )
-
-            QuickActionRow(
-                icon = Icons.Outlined.Memory,
-                title = "Modelos",
-                subtitle = "Descarga o activa los modelos disponibles sin internet",
-                onClick = {
-                    onDismiss()
-                    onOpenGgufModels()
-                }
-            )
-
-            QuickActionRow(
-                icon = Icons.Outlined.NotificationsActive,
-                title = stringResource(R.string.notifications_test_button),
-                subtitle = "Envía una notificación push inmediata",
-                onClick = {
-                    onDismiss()
-                    onSendTestNotification()
-                }
-            )
-
-            QuickActionRow(
-                icon = Icons.Outlined.Schedule,
-                title = stringResource(R.string.notifications_schedule_10s),
-                subtitle = "Programa un aviso push automático en 10 segundos",
-                onClick = {
-                    onDismiss()
-                    onSchedule10sNotification()
-                }
-            )
-
-            QuickActionRow(
-                icon = Icons.Outlined.AutoAwesome,
-                title = stringResource(R.string.account_title),
-                subtitle = "Edita tu perfil y ajusta tus notificaciones",
-                onClick = {
-                    onDismiss()
-                    onOpenAccountSettings()
                 }
             )
 
@@ -625,7 +571,7 @@ fun DeviceAccountAndNotificationsSheet(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
+                                imageVector = AppIcons.AutoAwesome,
                                 contentDescription = null,
                                 tint = LumenEmerald,
                                 modifier = Modifier.size(19.dp)
@@ -907,7 +853,7 @@ fun DeviceAccountAndNotificationsSheet(
                     }
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.WavingHand,
+                        imageVector = AppIcons.WavingHand,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -922,7 +868,7 @@ fun DeviceAccountAndNotificationsSheet(
                     )
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
+                        imageVector = AppIcons.DeleteOutline,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )

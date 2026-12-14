@@ -29,9 +29,6 @@ class ChatRepository(
     suspend fun setActiveGgufFileName(fileName: String?) =
         accountManager.setActiveGgufFileName(fileName)
 
-    suspend fun setCustomSystemPrompt(prompt: String) =
-        accountManager.setCustomSystemPrompt(prompt)
-
     suspend fun resetWelcomeForPreview() = accountManager.resetWelcomeForPreview()
 
     fun observeConversations(deviceAccountId: String): Flow<List<ConversationEntity>> =

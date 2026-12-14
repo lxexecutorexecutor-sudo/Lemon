@@ -16,10 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,23 +28,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,8 +59,6 @@ fun GgufModelsBottomSheet(
     curatedPresets: List<CuratedGgufPreset>,
     downloadState: GgufDownloadState,
     engineState: GgufEngineState,
-    customSystemPrompt: String,
-    onSaveSystemPrompt: (String) -> Unit,
     onDownloadPreset: (CuratedGgufPreset) -> Unit,
     onCancelDownload: () -> Unit,
     onClearDownloadStatus: () -> Unit,
@@ -84,8 +67,6 @@ fun GgufModelsBottomSheet(
     onDeleteModel: (LocalGgufModel) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.background,
@@ -109,50 +90,20 @@ fun GgufModelsBottomSheet(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.primary,
-                indicator = { tabPositions ->
-                    TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Modelos") }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Personalizar") }
-                )
-            }
-
-            if (selectedTab == 0) {
-                GgufDownloaderAndListTab(
-                    installedModels = installedModels,
-                    partialBytesMap = partialBytesMap,
-                    curatedPresets = curatedPresets,
-                    downloadState = downloadState,
-                    engineState = engineState,
-                    onDownloadPreset = onDownloadPreset,
-                    onCancelDownload = onCancelDownload,
-                    onClearDownloadStatus = onClearDownloadStatus,
-                    onActivateModel = onActivateModel,
-                    onDeleteModel = onDeleteModel
-                )
-            } else {
-                PersonalizeAssistantTab(
-                    customSystemPrompt = customSystemPrompt,
-                    onSaveSystemPrompt = onSaveSystemPrompt
-                )
-            }
+            GgufDownloaderAndListTab(
+                installedModels = installedModels,
+                partialBytesMap = partialBytesMap,
+                curatedPresets = curatedPresets,
+                downloadState = downloadState,
+                engineState = engineState,
+                onDownloadPreset = onDownloadPreset,
+                onCancelDownload = onCancelDownload,
+                onClearDownloadStatus = onClearDownloadStatus,
+                onActivateModel = onActivateModel,
+                onDeleteModel = onDeleteModel
+            )
         }
     }
 }
@@ -206,9 +157,9 @@ private fun EngineStatusBanner(
             } else {
                 Icon(
                     imageVector = if (engineState is GgufEngineState.Ready) {
-                        Icons.Outlined.WifiOff
+                        AppIcons.WifiOff
                     } else {
-                        Icons.Outlined.Memory
+                        AppIcons.Memory
                     },
                     contentDescription = null,
                     tint = fg,
@@ -448,7 +399,7 @@ private fun GgufDownloaderAndListTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
+                            imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,
                             tint = LumenEmerald,
                             modifier = Modifier.size(18.dp)
@@ -613,7 +564,7 @@ private fun GgufDownloaderAndListTab(
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
+                                imageVector = AppIcons.DeleteOutline,
                                 contentDescription = "Eliminar modelo",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
@@ -622,63 +573,6 @@ private fun GgufDownloaderAndListTab(
                     }
                 }
             }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun PersonalizeAssistantTab(
-    customSystemPrompt: String,
-    onSaveSystemPrompt: (String) -> Unit
-) {
-    var promptDraft by remember(customSystemPrompt) { mutableStateOf(customSystemPrompt) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "Personalidad de Lumen AI",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = "Define cómo responde y qué tono usa el modelo sin internet:",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        OutlinedTextField(
-            value = promptDraft,
-            onValueChange = { promptDraft = it },
-            minLines = 3,
-            maxLines = 5,
-            label = { Text("Instrucciones de la IA") },
-            shape = MaterialTheme.shapes.medium,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("custom_system_prompt_input")
-        )
-
-        Button(
-            onClick = { onSaveSystemPrompt(promptDraft) },
-            shape = RoundedCornerShape(24.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = Color.White
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Guardar personalidad")
         }
 
         Spacer(modifier = Modifier.height(12.dp))

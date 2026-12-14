@@ -27,13 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.AudioFile
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -144,7 +137,7 @@ fun PendingAttachmentsStrip(
                             } else {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Image,
+                                        imageVector = AppIcons.Image,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -272,7 +265,7 @@ fun MessageAttachmentsColumn(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Visibility,
+                                    imageVector = AppIcons.Visibility,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
@@ -340,7 +333,7 @@ fun MessageAttachmentsColumn(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Visibility,
+                                imageVector = AppIcons.Visibility,
                                 contentDescription = null,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -370,7 +363,7 @@ fun FileAccessConsentDialog(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Outlined.FolderOpen,
+                        imageVector = AppIcons.FolderOpen,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp)
@@ -576,7 +569,7 @@ fun AttachmentViewerDialog(
                                 .testTag("viewer_open_file_button")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                imageVector = AppIcons.OpenInNew,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -591,8 +584,8 @@ fun AttachmentViewerDialog(
 }
 
 private fun attachmentIcon(kind: AttachmentKind) = when (kind) {
-    AttachmentKind.IMAGE -> Icons.Outlined.Image
-    AttachmentKind.VIDEO -> Icons.Outlined.VideoFile
-    AttachmentKind.AUDIO -> Icons.Outlined.AudioFile
-    AttachmentKind.FILE -> Icons.Outlined.Description
+    AttachmentKind.IMAGE -> AppIcons.Image
+    AttachmentKind.VIDEO -> AppIcons.VideoFile
+    AttachmentKind.AUDIO -> AppIcons.AudioFile
+    AttachmentKind.FILE -> AppIcons.Description
 }

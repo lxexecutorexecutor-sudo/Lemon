@@ -33,6 +33,8 @@ import com.example.ui.components.AttachmentViewerDialog
 import com.example.ui.components.ChatComposer
 import com.example.ui.components.ChatEmptyState
 import com.example.ui.components.ChatMessageList
+import com.example.ui.components.CodePreviewDialog
+import com.example.ui.components.CodePreviewRequest
 import com.example.ui.components.DeviceAccountAndNotificationsSheet
 import com.example.ui.components.FileAccessConsentDialog
 import com.example.ui.components.FloatingPushBanner
@@ -68,7 +70,6 @@ fun ChatScreen(
     onActivateGgufModel: (LocalGgufModel) -> Unit,
     onUnloadGgufModel: () -> Unit,
     onDeleteGgufModel: (LocalGgufModel) -> Unit,
-    onSaveSystemPrompt: (String) -> Unit,
     onCheckForUpdate: () -> Unit,
     onStartAppUpdate: () -> Unit,
     onInstallPendingUpdate: () -> Unit,
@@ -84,6 +85,7 @@ fun ChatScreen(
     var showGgufSheet by rememberSaveable { mutableStateOf(false) }
     var showFileConsentDialog by rememberSaveable { mutableStateOf(false) }
     var viewingAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
+    var previewingCode by remember { mutableStateOf<CodePreviewRequest?>(null) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -107,9 +109,11 @@ fun ChatScreen(
             showAccountSheet ||
             showGgufSheet ||
             showFileConsentDialog ||
-            viewingAttachment != null
+            viewingAttachment != null ||
+            previewingCode != null
     ) {
         when {
+            previewingCode != null -> previewingCode = null
             viewingAttachment != null -> viewingAttachment = null
             showFileConsentDialog -> showFileConsentDialog = false
             showGgufSheet -> showGgufSheet = false
@@ -221,6 +225,7 @@ fun ChatScreen(
                                 onSendPushNotification("Mensaje guardado de Lumen AI", snippet)
                             },
                             onViewAttachment = { viewingAttachment = it },
+                            onPreviewCode = { previewingCode = it },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -249,22 +254,7 @@ fun ChatScreen(
                 } else {
                     showFileConsentDialog = true
                 }
-            },
-            onOpenGgufModels = { showGgufSheet = true },
-            onSendTestNotification = {
-                onSendPushNotification(
-                    "Notificación de prueba",
-                    "Lumen AI está listo para enviarte avisos push."
-                )
-            },
-            onSchedule10sNotification = {
-                onSchedulePushNotification(
-                    "Recordatorio de Lumen AI",
-                    "Este es tu aviso programado hace 10 segundos.",
-                    10
-                )
-            },
-            onOpenAccountSettings = { showAccountSheet = true }
+            }
         )
     }
 
@@ -284,6 +274,13 @@ fun ChatScreen(
             attachment = selected,
             onOpenExternal = onOpenAttachmentExternally,
             onDismiss = { viewingAttachment = null }
+        )
+    }
+
+    previewingCode?.let { request ->
+        CodePreviewDialog(
+            request = request,
+            onDismiss = { previewingCode = null }
         )
     }
 
@@ -328,9 +325,6 @@ fun ChatScreen(
             curatedPresets = state.curatedPresets,
             downloadState = state.ggufDownloadState,
             engineState = state.ggufEngineState,
-            customSystemPrompt = state.account?.customSystemPrompt
-                ?: com.example.data.DeviceAccount.DEFAULT_SYSTEM_PROMPT,
-            onSaveSystemPrompt = onSaveSystemPrompt,
             onDownloadPreset = onDownloadPresetGguf,
             onCancelDownload = onCancelGgufDownload,
             onClearDownloadStatus = onClearDownloadStatus,

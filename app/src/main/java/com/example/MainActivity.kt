@@ -131,7 +131,6 @@ private fun LumenAppRoot(
                 onActivateGgufModel = viewModel::activateGgufModel,
                 onUnloadGgufModel = viewModel::unloadActiveModel,
                 onDeleteGgufModel = viewModel::deleteGgufModel,
-                onSaveSystemPrompt = viewModel::updateCustomSystemPrompt,
                 onCheckForUpdate = viewModel::checkForAppUpdate,
                 onStartAppUpdate = viewModel::startAppUpdate,
                 onInstallPendingUpdate = viewModel::installPendingUpdate,

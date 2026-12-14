@@ -53,15 +53,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,8 +90,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -232,7 +224,7 @@ fun LumenTopBar(
                     .testTag("new_chat_button")
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.EditNote,
+                    imageVector = AppIcons.EditNote,
                     contentDescription = stringResource(R.string.cd_new_chat),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(24.dp)
@@ -398,7 +390,7 @@ fun ChatEmptyState(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.WifiOff,
+                                    imageVector = AppIcons.WifiOff,
                                     contentDescription = null,
                                     tint = LumenEmeraldDark,
                                     modifier = Modifier.size(15.dp)
@@ -681,7 +673,7 @@ private fun ModelSetupGateCard(
                             .testTag("empty_resume_download_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CloudDownload,
+                            imageVector = AppIcons.CloudDownload,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -750,7 +742,7 @@ private fun ModelSetupGateCard(
                             .testTag("empty_retry_download_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CloudDownload,
+                            imageVector = AppIcons.CloudDownload,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -828,7 +820,7 @@ private fun ModelSetupGateCard(
                                 .testTag("empty_download_default_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.CloudDownload,
+                                imageVector = AppIcons.CloudDownload,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -868,6 +860,7 @@ fun ChatMessageList(
     onRegenerateLast: () -> Unit,
     onSendAsNotification: (String) -> Unit,
     onViewAttachment: (ChatAttachment) -> Unit,
+    onPreviewCode: (CodePreviewRequest) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -903,7 +896,8 @@ fun ChatMessageList(
                     isStreaming = isStreaming,
                     showRegenerate = isLastAssistant && !isStreaming,
                     onRegenerate = onRegenerateLast,
-                    onNotify = { onSendAsNotification(message.content) }
+                    onNotify = { onSendAsNotification(message.content) },
+                    onPreviewCode = onPreviewCode
                 )
             }
         }
@@ -972,7 +966,8 @@ private fun AssistantMessageRow(
     isStreaming: Boolean,
     showRegenerate: Boolean,
     onRegenerate: () -> Unit,
-    onNotify: () -> Unit
+    onNotify: () -> Unit,
+    onPreviewCode: (CodePreviewRequest) -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -983,17 +978,6 @@ private fun AssistantMessageRow(
             copied = false
         }
     }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "cursor")
-    val cursorAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(550),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursor_alpha"
-    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1020,32 +1004,11 @@ private fun AssistantMessageRow(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            if (message.content.isEmpty() && isStreaming) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(LumenInkPrimary.copy(alpha = cursorAlpha))
-                    )
-                    Text(
-                        text = "Escribiendo…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                val displayText = if (isStreaming) "${message.content} ●" else message.content
-                Text(
-                    text = displayText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            RichAssistantMessageBody(
+                rawContent = message.content,
+                isStreaming = isStreaming,
+                onPreviewCode = onPreviewCode
+            )
 
             if (message.isSampleNotice && !isStreaming && message.content.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1064,13 +1027,17 @@ private fun AssistantMessageRow(
                 ) {
                     IconButton(
                         onClick = {
-                            clipboardManager.setText(AnnotatedString(message.content))
+                            val cleaned = RichMessageParser.parseAssistantContent(
+                                message.content,
+                                isStreaming = false
+                            ).bodyText.ifBlank { message.content }
+                            clipboardManager.setText(AnnotatedString(cleaned))
                             copied = true
                         },
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
-                            imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                            imageVector = if (copied) Icons.Outlined.Check else AppIcons.ContentCopy,
                             contentDescription = stringResource(R.string.cd_copy_message),
                             tint = if (copied) LumenEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -1096,7 +1063,7 @@ private fun AssistantMessageRow(
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.NotificationsActive,
+                            imageVector = AppIcons.NotificationsActive,
                             contentDescription = stringResource(R.string.cd_notify_message),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -1269,7 +1236,7 @@ fun ChatComposer(
                                 label = "send_stop_icon"
                             ) { generating ->
                                 Icon(
-                                    imageVector = if (generating) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
+                                    imageVector = if (generating) AppIcons.Stop else AppIcons.ArrowUpward,
                                     contentDescription = stringResource(
                                         if (generating) R.string.cd_stop_generation else R.string.cd_send_message
                                     ),
@@ -1329,7 +1296,7 @@ fun FloatingPushBanner(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.NotificationsActive,
+                                imageVector = AppIcons.NotificationsActive,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(16.dp)
@@ -1425,7 +1392,7 @@ fun MandatoryAppUpdateDialog(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.CloudDownload,
+                                imageVector = AppIcons.CloudDownload,
                                 contentDescription = null,
                                 tint = LumenEmeraldDark,
                                 modifier = Modifier.size(28.dp)

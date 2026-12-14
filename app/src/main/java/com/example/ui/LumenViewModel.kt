@@ -491,16 +491,6 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         ggufModelManager.clearDownloadStatus()
     }
 
-    fun updateCustomSystemPrompt(prompt: String) {
-        viewModelScope.launch {
-            repository.setCustomSystemPrompt(prompt)
-            showInAppBanner(
-                title = "Personalidad guardada",
-                message = "Tu IA usará estas instrucciones en las próximas respuestas."
-            )
-        }
-    }
-
     fun sendMessage(overridePrompt: String? = null) {
         val rawPrompt = (overridePrompt ?: _composerText.value).trim()
         val attachmentsToSend = if (overridePrompt == null) _pendingAttachments.value else emptyList()
@@ -588,7 +578,7 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
                 aiRepository.streamReply(
                     prompt = promptForLlm,
                     priorMessages = priorMessages,
-                    systemPrompt = account.customSystemPrompt
+                    systemPrompt = DeviceAccount.DEFAULT_SYSTEM_PROMPT
                 ).collect { event ->
                     when (event) {
                         is AiStreamEvent.Chunk -> {

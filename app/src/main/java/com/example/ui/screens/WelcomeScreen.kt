@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -16,68 +17,59 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.DeviceAccount
 import com.example.ui.theme.LumenEmerald
-import com.example.ui.theme.LumenEmeraldSoft
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun WelcomeScreen(
@@ -86,43 +78,59 @@ fun WelcomeScreen(
     onPermissionResult: () -> Unit,
     onStartClicked: (displayName: String?, notificationsEnabled: Boolean) -> Unit
 ) {
-    var nameInput by rememberSaveable {
-        mutableStateOf(
-            account?.displayName?.takeIf { it != "Mi perfil" && it != "Usuario Local" }.orEmpty()
-        )
-    }
-    var notificationsEnabled by rememberSaveable {
-        mutableStateOf(account?.notificationsEnabled ?: true)
-    }
+    val logoScale = remember { Animatable(0.14f) }
+    val logoAlpha = remember { Animatable(0f) }
+    val haloExpand = remember { Animatable(0.55f) }
+    val haloAlpha = remember { Animatable(0f) }
 
-    var showHeader by remember { mutableStateOf(false) }
-    var showCapabilities by remember { mutableStateOf(false) }
-    var showActions by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        showHeader = true
-        delay(110)
-        showCapabilities = true
-        delay(110)
-        showActions = true
-    }
+    var showBrand by remember { mutableStateOf(false) }
+    var showDescription by remember { mutableStateOf(false) }
+    var showContinue by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         onPermissionResult()
-        notificationsEnabled = granted
+        onStartClicked(account?.displayName, granted)
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "welcome_emblem")
-    val emblemScale by infiniteTransition.animateFloat(
+    LaunchedEffect(Unit) {
+        launch {
+            logoAlpha.animateTo(1f, animationSpec = tween(360, easing = FastOutSlowInEasing))
+        }
+        launch {
+            haloAlpha.animateTo(0.32f, animationSpec = tween(380))
+            haloAlpha.animateTo(0.12f, animationSpec = tween(700))
+        }
+        launch {
+            haloExpand.animateTo(
+                targetValue = 1.18f,
+                animationSpec = tween(920, easing = FastOutSlowInEasing)
+            )
+        }
+        logoScale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessLow
+            )
+        )
+        showBrand = true
+        delay(170)
+        showDescription = true
+        delay(210)
+        showContinue = true
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "logo_breathe")
+    val breatheScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.05f,
+        targetValue = 1.035f,
         animationSpec = infiniteRepeatable(
             animation = tween(2400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "emblem_pulse"
+        label = "breathe"
     )
 
     Box(
@@ -132,72 +140,69 @@ fun WelcomeScreen(
                 Brush.verticalGradient(
                     colors = listOf(
                         MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                         MaterialTheme.colorScheme.background
                     )
                 )
             )
             .statusBarsPadding()
             .navigationBarsPadding()
-            .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp)
-                .widthIn(max = 560.dp)
+                .padding(horizontal = 28.dp, vertical = 32.dp)
+                .widthIn(max = 460.dp)
                 .align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-            AnimatedVisibility(
-                visible = showHeader,
-                enter = fadeIn(tween(420)) + slideInVertically(
-                    initialOffsetY = { 28 },
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(188.dp)
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .scale(haloExpand.value)
+                            .alpha(haloAlpha.value)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                tint = LumenEmerald,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.welcome_badge_ai),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        val centerRadius = size.minDimension / 2f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    LumenEmerald.copy(alpha = 0.25f),
+                                    Color.Transparent
+                                )
+                            ),
+                            radius = centerRadius
+                        )
+                        drawCircle(
+                            color = Color(0xFF0D0D0D).copy(alpha = 0.16f),
+                            radius = centerRadius * 0.86f,
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                        drawCircle(
+                            color = LumenEmerald.copy(alpha = 0.28f),
+                            radius = centerRadius * 0.70f,
+                            style = Stroke(width = 1.dp.toPx())
+                        )
                     }
-
-                    Spacer(modifier = Modifier.height(26.dp))
 
                     Surface(
                         modifier = Modifier
-                            .size(88.dp)
-                            .scale(emblemScale),
+                            .size(116.dp)
+                            .scale(logoScale.value * breatheScale)
+                            .alpha(logoAlpha.value),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shadowElevation = 2.dp
+                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shadowElevation = 10.dp
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_welcome_emblem),
@@ -208,171 +213,73 @@ fun WelcomeScreen(
                                 .clip(CircleShape)
                         )
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-                    Text(
-                        text = stringResource(R.string.welcome_title),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center
+                AnimatedVisibility(
+                    visible = showBrand,
+                    enter = fadeIn(tween(380)) + slideInVertically(
+                        initialOffsetY = { 26 },
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
                     )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
+                ) {
                     Text(
-                        text = stringResource(R.string.welcome_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Lemun AI",
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.testTag("welcome_brand_title")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                AnimatedVisibility(
+                    visible = showDescription,
+                    enter = fadeIn(tween(360)) + slideInVertically(
+                        initialOffsetY = { 18 },
+                        animationSpec = tween(360, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    Text(
+                        text = "Tu IA sin internet",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Normal
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        modifier = Modifier.testTag("welcome_brand_subtitle")
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
             AnimatedVisibility(
-                visible = showCapabilities,
-                enter = fadeIn(tween(420)) + slideInVertically(
-                    initialOffsetY = { 36 },
+                visible = showContinue,
+                enter = fadeIn(tween(360)) + slideInVertically(
+                    initialOffsetY = { 32 },
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow
                     )
-                )
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CapabilityCard(
-                        icon = Icons.Outlined.Psychology,
-                        title = stringResource(R.string.welcome_cap_1_title),
-                        description = stringResource(R.string.welcome_cap_1_desc)
-                    )
-
-                    CapabilityCard(
-                        icon = Icons.Outlined.ChatBubbleOutline,
-                        title = stringResource(R.string.welcome_cap_2_title),
-                        description = stringResource(R.string.welcome_cap_2_desc)
-                    )
-
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        singleLine = true,
-                        label = {
-                            Text(
-                                text = stringResource(R.string.welcome_name_label),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.welcome_name_placeholder),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                            )
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                            focusedContainerColor = MaterialTheme.colorScheme.background,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.background
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("welcome_name_input")
-                    )
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = LumenEmeraldSoft,
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.NotificationsActive,
-                                        contentDescription = null,
-                                        tint = LumenEmerald,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.welcome_notifications_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = stringResource(R.string.welcome_notifications_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Switch(
-                                checked = notificationsEnabled,
-                                onCheckedChange = { checked ->
-                                    if (checked &&
-                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                        !hasNotificationPermission
-                                    ) {
-                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        notificationsEnabled = checked
-                                    }
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
-                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                                modifier = Modifier.testTag("welcome_notifications_switch")
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            AnimatedVisibility(
-                visible = showActions,
-                enter = fadeIn(tween(420)) + slideInVertically(
-                    initialOffsetY = { 36 },
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                )
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Button(
                     onClick = {
-                        if (notificationsEnabled &&
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                             !hasNotificationPermission
                         ) {
                             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onStartClicked(account?.displayName, true)
                         }
-                        onStartClicked(nameInput, notificationsEnabled)
                     },
                     shape = RoundedCornerShape(28.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -385,7 +292,7 @@ fun WelcomeScreen(
                         .testTag("welcome_start_button")
                 ) {
                     Text(
-                        text = stringResource(R.string.welcome_start_button),
+                        text = "Continuar",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -395,58 +302,6 @@ fun WelcomeScreen(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
-}
-
-@Composable
-private fun CapabilityCard(
-    icon: ImageVector,
-    title: String,
-    description: String
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.size(38.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }

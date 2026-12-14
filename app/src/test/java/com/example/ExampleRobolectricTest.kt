@@ -186,4 +186,77 @@ class ExampleRobolectricTest {
         assertTrue(promptContext.contains("clip.mp4"))
         assertTrue(promptContext.contains("Contenido de prueba"))
     }
+
+    @Test
+    fun `rich message parser extracts thinking blocks and code blocks accurately`() {
+        val streamingRaw = "<think>Analizando estructura HTML y estilos..."
+        val streamingParsed = com.example.ui.components.RichMessageParser.parseAssistantContent(
+            streamingRaw,
+            isStreaming = true
+        )
+        assertTrue(streamingParsed.isThinkingInProgress)
+        assertTrue(streamingParsed.thinkingText.contains("Analizando estructura HTML"))
+        assertEquals("", streamingParsed.bodyText)
+
+        val finishedRaw = """
+            <think>Paso 1: crear tarjeta.
+            Paso 2: agregar botón.</think>
+            Aquí tienes tu página:
+            ```html
+            <div class="card">Hola Lumen</div>
+            ```
+            ```css
+            .card { color: #0d0d0d; }
+            ```
+        """.trimIndent()
+        val parsed = com.example.ui.components.RichMessageParser.parseAssistantContent(
+            finishedRaw,
+            isStreaming = false
+        )
+        assertFalse(parsed.isThinkingInProgress)
+        assertTrue(parsed.thinkingText.contains("Paso 1"))
+        val segments = com.example.ui.components.RichMessageParser.parseSegments(parsed.bodyText)
+        assertEquals(3, segments.size)
+        val htmlBlock = segments[1] as com.example.ui.components.MessageSegment.CodeBlock
+        val cssBlock = segments[2] as com.example.ui.components.MessageSegment.CodeBlock
+        assertEquals("html", htmlBlock.language)
+        assertEquals("css", cssBlock.language)
+        assertTrue(com.example.ui.components.RichMessageParser.isPreviewable("html"))
+        assertTrue(com.example.ui.components.RichMessageParser.isPreviewable("css"))
+        assertTrue(com.example.ui.components.RichMessageParser.isPreviewable("java"))
+
+        val combinedHtml = com.example.ui.components.RichMessageParser.buildHtmlDocument(
+            code = htmlBlock.code,
+            language = "html",
+            companionCss = cssBlock.code
+        )
+        assertTrue(combinedHtml.contains(".card { color: #0d0d0d; }"))
+        assertTrue(combinedHtml.contains("Hola Lumen"))
+    }
+
+    @Test
+    fun `java inspector extracts structure and evaluates stdout cleanly`() {
+        val javaCode = """
+            public class Saludo {
+                public static void main(String[] args) {
+                    String app = "Lumen";
+                    System.out.println("Hola " + app);
+                    for (int i = 1; i <= 2; i++) {
+                        System.out.println("Paso " + i);
+                    }
+                }
+            }
+        """.trimIndent()
+        val result = com.example.ui.components.RichMessageParser.inspectJavaCode(javaCode)
+        assertEquals(listOf("Saludo"), result.classNames)
+        assertTrue(result.methodSignatures.any { it.startsWith("main(") })
+        assertEquals(listOf("Hola Lumen", "Paso 1", "Paso 2"), result.consoleLines)
+    }
+
+    @Test
+    fun `system prompt keeps fixed Lumen AI identity without codex mention`() {
+        val prompt = com.example.data.DeviceAccount.DEFAULT_SYSTEM_PROMPT
+        assertTrue(prompt.contains("Lumen AI"))
+        assertFalse(prompt.lowercase().contains("codex"))
+    }
 }
