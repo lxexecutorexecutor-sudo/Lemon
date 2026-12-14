@@ -34,6 +34,7 @@ data class MessageEntity(
     val conversationId: String,
     val role: String,
     val content: String,
+    val attachmentsJson: String = "[]",
     val isSampleNotice: Boolean = true,
     val createdAt: Long
 )

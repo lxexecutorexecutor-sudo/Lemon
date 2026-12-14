@@ -106,6 +106,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import com.example.R
+import com.example.data.AttachmentHelper
+import com.example.data.ChatAttachment
 import com.example.data.gguf.GgufDownloadState
 import com.example.data.gguf.GgufEngineState
 import com.example.data.local.MessageEntity
@@ -865,6 +867,7 @@ fun ChatMessageList(
     streamingMessageId: String?,
     onRegenerateLast: () -> Unit,
     onSendAsNotification: (String) -> Unit,
+    onViewAttachment: (ChatAttachment) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -888,7 +891,10 @@ fun ChatMessageList(
             key = { it.id }
         ) { message ->
             if (message.role == "user") {
-                UserMessageBubble(content = message.content)
+                UserMessageBubble(
+                    message = message,
+                    onViewAttachment = onViewAttachment
+                )
             } else {
                 val isStreaming = message.id == streamingMessageId
                 val isLastAssistant = message.id == messages.lastOrNull { it.role == "assistant" }?.id
@@ -908,9 +914,15 @@ fun ChatMessageList(
 }
 
 @Composable
-private fun UserMessageBubble(content: String) {
+private fun UserMessageBubble(
+    message: MessageEntity,
+    onViewAttachment: (ChatAttachment) -> Unit
+) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
+    val attachments = remember(message.attachmentsJson) {
+        AttachmentHelper.decodeList(message.attachmentsJson)
+    }
 
     AnimatedVisibility(
         visible = visible,
@@ -931,12 +943,24 @@ private fun UserMessageBubble(content: String) {
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.widthIn(max = 310.dp)
             ) {
-                Text(
-                    text = content,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (attachments.isNotEmpty()) {
+                        MessageAttachmentsColumn(
+                            attachments = attachments,
+                            onViewAttachment = onViewAttachment
+                        )
+                    }
+                    if (message.content.isNotBlank()) {
+                        Text(
+                            text = message.content,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
             }
         }
     }
@@ -1087,25 +1111,28 @@ private fun AssistantMessageRow(
 @Composable
 fun ChatComposer(
     text: String,
+    pendingAttachments: List<ChatAttachment> = emptyList(),
     isGenerating: Boolean,
     isChatUnlocked: Boolean,
     isDownloading: Boolean,
     downloadPercent: Int,
     pausedPercent: Int? = null,
     onTextChanged: (String) -> Unit,
+    onRemoveAttachment: (String) -> Unit = {},
+    onViewAttachment: (ChatAttachment) -> Unit = {},
     onSend: () -> Unit,
     onStop: () -> Unit,
     onQuickActionsClick: () -> Unit,
     onOpenModels: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasText = text.isNotBlank()
-    val canSend = isChatUnlocked && (hasText || isGenerating)
+    val hasContent = text.isNotBlank() || pendingAttachments.isNotEmpty()
+    val canSend = isChatUnlocked && (hasContent || isGenerating)
     val buttonColor by animateColorAsState(
         targetValue = when {
             !isChatUnlocked -> MaterialTheme.colorScheme.outlineVariant
             isGenerating -> MaterialTheme.colorScheme.primary
-            hasText -> MaterialTheme.colorScheme.primary
+            hasContent -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.outlineVariant
         },
         animationSpec = tween(200),
@@ -1141,104 +1168,115 @@ fun ChatComposer(
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                IconButton(
-                    onClick = onQuickActionsClick,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("quick_actions_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.cd_quick_actions),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (pendingAttachments.isNotEmpty()) {
+                    PendingAttachmentsStrip(
+                        attachments = pendingAttachments,
+                        onViewAttachment = onViewAttachment,
+                        onRemoveAttachment = onRemoveAttachment
                     )
                 }
 
-                Box(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 44.dp, max = 140.dp)
-                        .padding(horizontal = 4.dp, vertical = 11.dp),
-                    contentAlignment = Alignment.CenterStart
+                        .fillMaxWidth()
+                        .padding(start = 6.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    if (text.isEmpty() || !isChatUnlocked) {
-                        val hintText = when {
-                            !isChatUnlocked && isDownloading -> "Descargando modelo ($downloadPercent%)…"
-                            !isChatUnlocked && pausedPercent != null -> "Descarga guardada ($pausedPercent%) · Toca para reanudar"
-                            !isChatUnlocked -> "Descarga Qwen2.5-0.5B-Instruct para chatear"
-                            else -> stringResource(R.string.chat_placeholder)
-                        }
-                        Text(
-                            text = hintText,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    IconButton(
+                        onClick = onQuickActionsClick,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("quick_actions_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.cd_quick_actions),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
-                    if (isChatUnlocked) {
-                        BasicTextField(
-                            value = text,
-                            onValueChange = onTextChanged,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences,
-                                imeAction = ImeAction.Send
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onSend = {
-                                    if (hasText && !isGenerating) onSend()
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("chat_input")
-                        )
-                    }
-                }
 
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Surface(
-                    shape = CircleShape,
-                    color = buttonColor,
-                    modifier = Modifier
-                        .padding(bottom = 4.dp, end = 2.dp)
-                        .size(38.dp)
-                        .scale(buttonScale)
-                        .clip(CircleShape)
-                        .clickable(enabled = canSend) {
-                            if (isGenerating) onStop() else onSend()
-                        }
-                        .testTag("send_message_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        AnimatedContent(
-                            targetState = isGenerating,
-                            transitionSpec = {
-                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.8f)) togetherWith
-                                    (fadeOut(tween(120)) + scaleOut(targetScale = 0.8f))
-                            },
-                            label = "send_stop_icon"
-                        ) { generating ->
-                            Icon(
-                                imageVector = if (generating) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
-                                contentDescription = stringResource(
-                                    if (generating) R.string.cd_stop_generation else R.string.cd_send_message
-                                ),
-                                tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp, max = 140.dp)
+                            .padding(horizontal = 4.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (text.isEmpty() || !isChatUnlocked) {
+                            val hintText = when {
+                                !isChatUnlocked && isDownloading -> "Descargando modelo ($downloadPercent%)…"
+                                !isChatUnlocked && pausedPercent != null -> "Descarga guardada ($pausedPercent%) · Toca para reanudar"
+                                !isChatUnlocked -> "Descarga Qwen2.5-0.5B-Instruct para chatear"
+                                pendingAttachments.isNotEmpty() -> "Pregunta sobre tus archivos…"
+                                else -> stringResource(R.string.chat_placeholder)
+                            }
+                            Text(
+                                text = hintText,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        if (isChatUnlocked) {
+                            BasicTextField(
+                                value = text,
+                                onValueChange = onTextChanged,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Sentences,
+                                    imeAction = ImeAction.Send
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onSend = {
+                                        if (hasContent && !isGenerating) onSend()
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("chat_input")
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Surface(
+                        shape = CircleShape,
+                        color = buttonColor,
+                        modifier = Modifier
+                            .padding(bottom = 4.dp, end = 2.dp)
+                            .size(38.dp)
+                            .scale(buttonScale)
+                            .clip(CircleShape)
+                            .clickable(enabled = canSend) {
+                                if (isGenerating) onStop() else onSend()
+                            }
+                            .testTag("send_message_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            AnimatedContent(
+                                targetState = isGenerating,
+                                transitionSpec = {
+                                    (fadeIn(tween(150)) + scaleIn(initialScale = 0.8f)) togetherWith
+                                        (fadeOut(tween(120)) + scaleOut(targetScale = 0.8f))
+                                },
+                                label = "send_stop_icon"
+                            ) { generating ->
+                                Icon(
+                                    imageVector = if (generating) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
+                                    contentDescription = stringResource(
+                                        if (generating) R.string.cd_stop_generation else R.string.cd_send_message
+                                    ),
+                                    tint = if (canSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }

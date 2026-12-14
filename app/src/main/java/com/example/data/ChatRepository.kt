@@ -73,6 +73,7 @@ class ChatRepository(
         conversationId: String,
         role: String,
         content: String,
+        attachments: List<ChatAttachment> = emptyList(),
         isSampleNotice: Boolean = false
     ): MessageEntity {
         val entity = MessageEntity(
@@ -80,6 +81,7 @@ class ChatRepository(
             conversationId = conversationId,
             role = role,
             content = content,
+            attachmentsJson = AttachmentHelper.encodeList(attachments),
             isSampleNotice = isSampleNotice,
             createdAt = System.currentTimeMillis()
         )

@@ -5,10 +5,14 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AiRepository
 import com.example.data.AiStreamEvent
+import com.example.data.AttachmentHelper
+import com.example.data.AttachmentKind
+import com.example.data.ChatAttachment
 import com.example.data.ChatRepository
 import com.example.data.DeviceAccount
 import com.example.data.DeviceAccountManager
@@ -28,6 +32,7 @@ import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateState
 import com.example.update.InstallLaunchResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,6 +45,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class InAppPushBanner(
     val id: Long = System.currentTimeMillis(),
@@ -57,6 +63,8 @@ data class LumenUiState(
     val composerText: String = "",
     val isGenerating: Boolean = false,
     val streamingMessageId: String? = null,
+    val pendingAttachments: List<ChatAttachment> = emptyList(),
+    val hasAcceptedFileAccess: Boolean = false,
     val totalConversationsCount: Int = 0,
     val totalMessagesCount: Int = 0,
     val hasNotificationPermission: Boolean = false,
@@ -86,11 +94,16 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
     private val aiRepository: AiRepository = HybridOfflineAiRepository(offlineEngine)
     private val appUpdateManager = AppUpdateManager.getInstance(application)
 
+    private val prefs = application.getSharedPreferences("lumen_file_prefs", Context.MODE_PRIVATE)
     private val _activeConversationId = MutableStateFlow<String?>(null)
     private val _searchQuery = MutableStateFlow("")
     private val _composerText = MutableStateFlow("")
     private val _isGenerating = MutableStateFlow(false)
     private val _streamingMessageId = MutableStateFlow<String?>(null)
+    private val _pendingAttachments = MutableStateFlow<List<ChatAttachment>>(emptyList())
+    private val _hasAcceptedFileAccess = MutableStateFlow(
+        prefs.getBoolean("accepted_file_access", false)
+    )
     private val _hasNotificationPermission = MutableStateFlow(
         LumenNotificationHelper.hasNotificationPermission(application)
     )
@@ -142,7 +155,9 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         ggufModelManager.downloadState,
         offlineEngine.engineState,
         appUpdateManager.updateState,
-        _isOnline
+        _isOnline,
+        _pendingAttachments,
+        _hasAcceptedFileAccess
     ) { values ->
         val account = values[0] as DeviceAccount?
         @Suppress("UNCHECKED_CAST")
@@ -166,6 +181,9 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         val engineState = values[14] as GgufEngineState
         val appUpdateState = values[15] as AppUpdateState
         val isOnline = values[16] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val pendingAttachments = values[17] as List<ChatAttachment>
+        val hasAcceptedFileAccess = values[18] as Boolean
 
         val filteredConversations = if (searchQuery.isBlank()) {
             conversations
@@ -183,6 +201,8 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
             composerText = composerText,
             isGenerating = isGenerating,
             streamingMessageId = streamingId,
+            pendingAttachments = pendingAttachments,
+            hasAcceptedFileAccess = hasAcceptedFileAccess,
             totalConversationsCount = counts.first,
             totalMessagesCount = counts.second,
             hasNotificationPermission = hasNotifPerm,
@@ -202,7 +222,8 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = LumenUiState(
             curatedPresets = ggufModelManager.curatedPresets,
             isUpdateRepoConfigured = appUpdateManager.isRepoConfigured(),
-            isOnline = _isOnline.value
+            isOnline = _isOnline.value,
+            hasAcceptedFileAccess = _hasAcceptedFileAccess.value
         )
     )
 
@@ -349,11 +370,48 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
     fun startNewChat() {
         stopGeneration()
         _activeConversationId.value = null
+        _pendingAttachments.value = emptyList()
     }
 
     fun selectConversation(conversationId: String) {
         stopGeneration()
         _activeConversationId.value = conversationId
+        _pendingAttachments.value = emptyList()
+    }
+
+    fun acceptFileAccess() {
+        _hasAcceptedFileAccess.value = true
+        prefs.edit().putBoolean("accepted_file_access", true).apply()
+    }
+
+    fun attachFromUri(uri: Uri, preferredKind: AttachmentKind? = null) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AttachmentHelper.importFromUri(getApplication(), uri, preferredKind)
+            }
+            result.onSuccess { attachment ->
+                _pendingAttachments.value = _pendingAttachments.value + attachment
+            }.onFailure { err ->
+                showInAppBanner(
+                    title = "No se pudo adjuntar",
+                    message = err.localizedMessage ?: "No se pudo leer el archivo seleccionado."
+                )
+            }
+        }
+    }
+
+    fun removePendingAttachment(attachmentId: String) {
+        _pendingAttachments.value = _pendingAttachments.value.filterNot { it.id == attachmentId }
+    }
+
+    fun openAttachmentExternally(attachment: ChatAttachment) {
+        val opened = AttachmentHelper.openExternally(getApplication(), attachment)
+        if (!opened) {
+            showInAppBanner(
+                title = "No se pudo abrir",
+                message = "No hay una aplicación compatible instalada para ver este archivo."
+            )
+        }
     }
 
     fun deleteConversation(conversationId: String) {
@@ -444,8 +502,17 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sendMessage(overridePrompt: String? = null) {
-        val prompt = (overridePrompt ?: _composerText.value).trim()
-        if (prompt.isEmpty() || _isGenerating.value) return
+        val rawPrompt = (overridePrompt ?: _composerText.value).trim()
+        val attachmentsToSend = if (overridePrompt == null) _pendingAttachments.value else emptyList()
+        if ((rawPrompt.isEmpty() && attachmentsToSend.isEmpty()) || _isGenerating.value) return
+
+        val displayUserText = rawPrompt.ifEmpty {
+            "Adjunté: ${attachmentsToSend.joinToString(", ") { it.displayName }}"
+        }
+        val promptForLlm = buildString {
+            append(displayUserText)
+            append(AttachmentHelper.buildPromptContext(attachmentsToSend))
+        }
 
         if (!aiRepository.isLiveOfflineModelLoaded) {
             val downloadState = uiState.value.ggufDownloadState
@@ -477,6 +544,7 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         val account = uiState.value.account ?: return
         if (overridePrompt == null) {
             _composerText.value = ""
+            _pendingAttachments.value = emptyList()
         }
 
         generationJob?.cancel()
@@ -487,7 +555,7 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val existingConvId = _activeConversationId.value
                 val conversationId = if (existingConvId == null) {
-                    val created = repository.createConversation(account.deviceId, prompt)
+                    val created = repository.createConversation(account.deviceId, displayUserText)
                     _activeConversationId.value = created.id
                     created.id
                 } else {
@@ -502,7 +570,8 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
                 repository.addMessage(
                     conversationId = conversationId,
                     role = "user",
-                    content = prompt,
+                    content = displayUserText,
+                    attachments = attachmentsToSend,
                     isSampleNotice = false
                 )
 
@@ -517,7 +586,7 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
 
                 val buffer = StringBuilder()
                 aiRepository.streamReply(
-                    prompt = prompt,
+                    prompt = promptForLlm,
                     priorMessages = priorMessages,
                     systemPrompt = account.customSystemPrompt
                 ).collect { event ->

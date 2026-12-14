@@ -134,7 +134,11 @@ private fun LumenAppRoot(
                 onSaveSystemPrompt = viewModel::updateCustomSystemPrompt,
                 onCheckForUpdate = viewModel::checkForAppUpdate,
                 onStartAppUpdate = viewModel::startAppUpdate,
-                onInstallPendingUpdate = viewModel::installPendingUpdate
+                onInstallPendingUpdate = viewModel::installPendingUpdate,
+                onAttachUri = viewModel::attachFromUri,
+                onRemovePendingAttachment = viewModel::removePendingAttachment,
+                onAcceptFileAccess = viewModel::acceptFileAccess,
+                onOpenAttachmentExternally = viewModel::openAttachmentExternally
             )
         }
     }

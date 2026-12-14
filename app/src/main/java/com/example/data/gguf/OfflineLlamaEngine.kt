@@ -192,11 +192,17 @@ class OfflineLlamaEngine(private val context: Context) {
 
         val recent = priorMessages.takeLast(6)
         for (msg in recent) {
-            if (msg.content.isBlank()) continue
+            if (msg.content.isBlank() && msg.attachmentsJson == "[]") continue
             val role = if (msg.role == "user") "user" else "assistant"
             val cleanContent = msg.content.replace("[Respuesta de muestra]", "").trim()
+            val attachments = com.example.data.AttachmentHelper.decodeList(msg.attachmentsJson)
+            val attContext = com.example.data.AttachmentHelper.buildPromptContext(attachments)
             sb.append("<|im_start|>").append(role).append("\n")
-            sb.append(cleanContent).append("\n<|im_end|>\n")
+            sb.append(cleanContent)
+            if (attContext.isNotBlank()) {
+                sb.append(attContext)
+            }
+            sb.append("\n<|im_end|>\n")
         }
 
         sb.append("<|im_start|>user\n")

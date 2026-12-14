@@ -140,4 +140,50 @@ class ExampleRobolectricTest {
             ggufManager.clearDownloadStatus()
         }
     }
+
+    @Test
+    fun `chat attachments encode decode and build prompt context cleanly`() {
+        val attachments = listOf(
+            com.example.data.ChatAttachment(
+                id = "att-1",
+                displayName = "foto.jpg",
+                mimeType = "image/jpeg",
+                sizeBytes = 204800L,
+                localPath = "/tmp/foto.jpg",
+                kind = com.example.data.AttachmentKind.IMAGE,
+                summary = "Imagen · 1080×1920 · 200 KB"
+            ),
+            com.example.data.ChatAttachment(
+                id = "att-2",
+                displayName = "clip.mp4",
+                mimeType = "video/mp4",
+                sizeBytes = 4194304L,
+                localPath = "/tmp/clip.mp4",
+                kind = com.example.data.AttachmentKind.VIDEO,
+                summary = "Video · 0:12 · 4.0 MB"
+            ),
+            com.example.data.ChatAttachment(
+                id = "att-3",
+                displayName = "notas.txt",
+                mimeType = "text/plain",
+                sizeBytes = 128L,
+                localPath = "/tmp/notas.txt",
+                kind = com.example.data.AttachmentKind.FILE,
+                summary = "Archivo TXT · 1 KB",
+                textExcerpt = "Contenido de prueba"
+            )
+        )
+
+        val encoded = com.example.data.AttachmentHelper.encodeList(attachments)
+        val decoded = com.example.data.AttachmentHelper.decodeList(encoded)
+        assertEquals(3, decoded.size)
+        assertEquals("foto.jpg", decoded[0].displayName)
+        assertEquals(com.example.data.AttachmentKind.VIDEO, decoded[1].kind)
+        assertEquals("Contenido de prueba", decoded[2].textExcerpt)
+
+        val promptContext = com.example.data.AttachmentHelper.buildPromptContext(decoded)
+        assertTrue(promptContext.contains("foto.jpg"))
+        assertTrue(promptContext.contains("clip.mp4"))
+        assertTrue(promptContext.contains("Contenido de prueba"))
+    }
 }

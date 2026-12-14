@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,19 +17,24 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.data.AttachmentKind
+import com.example.data.ChatAttachment
 import com.example.data.gguf.CuratedGgufPreset
 import com.example.data.gguf.GgufDownloadState
 import com.example.data.gguf.LocalGgufModel
 import com.example.ui.LumenUiState
+import com.example.ui.components.AttachmentViewerDialog
 import com.example.ui.components.ChatComposer
 import com.example.ui.components.ChatEmptyState
 import com.example.ui.components.ChatMessageList
 import com.example.ui.components.DeviceAccountAndNotificationsSheet
+import com.example.ui.components.FileAccessConsentDialog
 import com.example.ui.components.FloatingPushBanner
 import com.example.ui.components.GgufModelsBottomSheet
 import com.example.ui.components.LumenDrawerContent
@@ -62,16 +71,47 @@ fun ChatScreen(
     onSaveSystemPrompt: (String) -> Unit,
     onCheckForUpdate: () -> Unit,
     onStartAppUpdate: () -> Unit,
-    onInstallPendingUpdate: () -> Unit
+    onInstallPendingUpdate: () -> Unit,
+    onAttachUri: (Uri, AttachmentKind?) -> Unit,
+    onRemovePendingAttachment: (String) -> Unit,
+    onAcceptFileAccess: () -> Unit,
+    onOpenAttachmentExternally: (ChatAttachment) -> Unit
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showQuickActions by rememberSaveable { mutableStateOf(false) }
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
     var showGgufSheet by rememberSaveable { mutableStateOf(false) }
+    var showFileConsentDialog by rememberSaveable { mutableStateOf(false) }
+    var viewingAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
 
-    BackHandler(enabled = drawerState.isOpen || showQuickActions || showAccountSheet || showGgufSheet) {
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onAttachUri(uri, AttachmentKind.IMAGE)
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onAttachUri(uri, null)
+        }
+    }
+
+    BackHandler(
+        enabled = drawerState.isOpen ||
+            showQuickActions ||
+            showAccountSheet ||
+            showGgufSheet ||
+            showFileConsentDialog ||
+            viewingAttachment != null
+    ) {
         when {
+            viewingAttachment != null -> viewingAttachment = null
+            showFileConsentDialog -> showFileConsentDialog = false
             showGgufSheet -> showGgufSheet = false
             showQuickActions -> showQuickActions = false
             showAccountSheet -> showAccountSheet = false
@@ -125,12 +165,15 @@ fun ChatScreen(
                     val pausedState = state.ggufDownloadState as? GgufDownloadState.Paused
                     ChatComposer(
                         text = state.composerText,
+                        pendingAttachments = state.pendingAttachments,
                         isGenerating = state.isGenerating,
                         isChatUnlocked = state.isOfflineModelReady,
                         isDownloading = downloadingState != null,
                         downloadPercent = downloadingState?.percent ?: 0,
                         pausedPercent = pausedState?.percent,
                         onTextChanged = onComposerChanged,
+                        onRemoveAttachment = onRemovePendingAttachment,
+                        onViewAttachment = { viewingAttachment = it },
                         onSend = { onSendMessage(null) },
                         onStop = onStopGeneration,
                         onQuickActionsClick = { showQuickActions = true },
@@ -177,6 +220,7 @@ fun ChatScreen(
                                     .take(110)
                                 onSendPushNotification("Mensaje guardado de Lumen AI", snippet)
                             },
+                            onViewAttachment = { viewingAttachment = it },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -194,6 +238,18 @@ fun ChatScreen(
     if (showQuickActions) {
         QuickActionsBottomSheet(
             onDismiss = { showQuickActions = false },
+            onPickImages = {
+                imagePickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onPickFiles = {
+                if (state.hasAcceptedFileAccess) {
+                    filePickerLauncher.launch(arrayOf("*/*"))
+                } else {
+                    showFileConsentDialog = true
+                }
+            },
             onOpenGgufModels = { showGgufSheet = true },
             onSendTestNotification = {
                 onSendPushNotification(
@@ -209,6 +265,25 @@ fun ChatScreen(
                 )
             },
             onOpenAccountSettings = { showAccountSheet = true }
+        )
+    }
+
+    if (showFileConsentDialog) {
+        FileAccessConsentDialog(
+            onAccept = {
+                onAcceptFileAccess()
+                showFileConsentDialog = false
+                filePickerLauncher.launch(arrayOf("*/*"))
+            },
+            onDismiss = { showFileConsentDialog = false }
+        )
+    }
+
+    viewingAttachment?.let { selected ->
+        AttachmentViewerDialog(
+            attachment = selected,
+            onOpenExternal = onOpenAttachmentExternally,
+            onDismiss = { viewingAttachment = null }
         )
     }
 

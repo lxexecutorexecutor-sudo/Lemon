@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Schedule
@@ -396,6 +398,8 @@ private fun groupConversationsByDate(
 @Composable
 fun QuickActionsBottomSheet(
     onDismiss: () -> Unit,
+    onPickImages: () -> Unit,
+    onPickFiles: () -> Unit,
     onOpenGgufModels: () -> Unit,
     onSendTestNotification: () -> Unit,
     onSchedule10sNotification: () -> Unit,
@@ -414,9 +418,31 @@ fun QuickActionsBottomSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Acciones rápidas",
+                text = "Adjuntar y acciones",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
+            )
+
+            QuickActionRow(
+                icon = Icons.Outlined.Image,
+                title = "Imágenes",
+                subtitle = "Elige fotos de tu galería para enviar al chat",
+                testTagName = "quick_action_images",
+                onClick = {
+                    onDismiss()
+                    onPickImages()
+                }
+            )
+
+            QuickActionRow(
+                icon = Icons.Outlined.AttachFile,
+                title = "Archivos",
+                subtitle = "Videos, documentos, PDF, audio o cualquier archivo",
+                testTagName = "quick_action_files",
+                onClick = {
+                    onDismiss()
+                    onPickFiles()
+                }
             )
 
             QuickActionRow(
@@ -469,6 +495,7 @@ private fun QuickActionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
+    testTagName: String? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -478,6 +505,7 @@ private fun QuickActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
+            .then(if (testTagName != null) Modifier.testTag(testTagName) else Modifier)
             .clickable(onClick = onClick)
     ) {
         Row(
