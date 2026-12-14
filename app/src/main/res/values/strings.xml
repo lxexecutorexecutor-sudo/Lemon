@@ -1,0 +1,52 @@
+<resources>
+    <string name="app_name">Lumen AI</string>
+    <string name="welcome_title">Bienvenido a Lumen AI</string>
+    <string name="welcome_subtitle">Tu asistente minimalista para conversar, resumir ideas, redactar textos y organizar tus pendientes con avisos al instante.</string>
+    <string name="welcome_badge_ai">Asistente inteligente en modo blanco</string>
+    <string name="welcome_cap_1_title">Respuestas claras al instante</string>
+    <string name="welcome_cap_1_desc">Resuelve dudas, redacta mensajes y resume cualquier tema en segundos.</string>
+    <string name="welcome_cap_2_title">Conversaciones organizadas</string>
+    <string name="welcome_cap_2_desc">Guarda automáticamente tus charlas para retomarlas cuando quieras.</string>
+    <string name="welcome_name_label">¿Cómo te gustaría llamarte? (opcional)</string>
+    <string name="welcome_name_placeholder">Ej. Alex, Creador, Invitado…</string>
+    <string name="welcome_notifications_title">Notificaciones push</string>
+    <string name="welcome_notifications_subtitle">Recibe avisos cuando una respuesta esté lista o programa recordatorios.</string>
+    <string name="welcome_start_button">Comenzar ahora</string>
+
+    <string name="chat_placeholder">Pregunta lo que quieras</string>
+    <string name="chat_empty_title">¿En qué te puedo ayudar?</string>
+    <string name="chat_new_chat">Nuevo chat</string>
+    <string name="chat_model_label">Lumen AI</string>
+    <string name="chat_demo_mode_badge">Modo muestra</string>
+    <string name="chat_firebase_notice">Respuestas de muestra: las funciones de Gemini requieren habilitar Firebase en AI Studio.</string>
+
+    <string name="drawer_search_placeholder">Buscar conversaciones…</string>
+    <string name="drawer_empty_history">Tus conversaciones aparecerán aquí</string>
+    <string name="drawer_today">Hoy</string>
+    <string name="drawer_yesterday">Ayer</string>
+    <string name="drawer_older">Anteriores</string>
+
+    <string name="account_title">Perfil y notificaciones</string>
+    <string name="account_subtitle">Personaliza tu experiencia en Lumen AI</string>
+    <string name="account_edit_name">Tu nombre</string>
+    <string name="account_save_name">Guardar</string>
+
+    <string name="notifications_channel_responses_name">Respuestas y avisos</string>
+    <string name="notifications_channel_responses_desc">Notificaciones cuando el asistente termina o envía recordatorios.</string>
+    <string name="notifications_test_button">Enviar notificación de prueba</string>
+    <string name="notifications_schedule_10s">Programar aviso en 10 s</string>
+    <string name="notifications_permission_needed">Permite notificaciones para recibir avisos push</string>
+    <string name="notifications_allow_button">Activar</string>
+
+    <string name="cd_open_drawer">Abrir historial de chats</string>
+    <string name="cd_new_chat">Iniciar nuevo chat</string>
+    <string name="cd_send_message">Enviar mensaje</string>
+    <string name="cd_stop_generation">Detener respuesta</string>
+    <string name="cd_quick_actions">Acciones rápidas</string>
+    <string name="cd_copy_message">Copiar mensaje</string>
+    <string name="cd_regenerate_message">Regenerar respuesta</string>
+    <string name="cd_notify_message">Enviar como notificación</string>
+    <string name="cd_delete_chat">Eliminar conversación</string>
+    <string name="cd_settings">Ajustes de perfil y notificaciones</string>
+    <string name="cd_welcome_emblem">Emblema minimalista de Lumen AI</string>
+</resources>

@@ -1,0 +1,270 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.example.data.gguf.CuratedGgufPreset
+import com.example.data.gguf.GgufDownloadState
+import com.example.data.gguf.LocalGgufModel
+import com.example.ui.LumenUiState
+import com.example.ui.components.AppUpdateBanner
+import com.example.ui.components.ChatComposer
+import com.example.ui.components.ChatEmptyState
+import com.example.ui.components.ChatMessageList
+import com.example.ui.components.DeviceAccountAndNotificationsSheet
+import com.example.ui.components.FloatingPushBanner
+import com.example.ui.components.GgufModelsBottomSheet
+import com.example.ui.components.LumenDrawerContent
+import com.example.ui.components.LumenTopBar
+import com.example.ui.components.QuickActionsBottomSheet
+import kotlinx.coroutines.launch
+
+@Composable
+fun ChatScreen(
+    state: LumenUiState,
+    onSearchChanged: (String) -> Unit,
+    onComposerChanged: (String) -> Unit,
+    onSendMessage: (String?) -> Unit,
+    onStopGeneration: () -> Unit,
+    onRegenerateLast: () -> Unit,
+    onNewChat: () -> Unit,
+    onSelectConversation: (String) -> Unit,
+    onDeleteConversation: (String) -> Unit,
+    onClearHistory: () -> Unit,
+    onUpdateDisplayName: (String) -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onToggleNotifyOnResponse: (Boolean) -> Unit,
+    onSendPushNotification: (String, String) -> Unit,
+    onSchedulePushNotification: (String, String, Int) -> Unit,
+    onPermissionUpdated: () -> Unit,
+    onReopenWelcome: () -> Unit,
+    onDismissBanner: () -> Unit,
+    onDownloadPresetGguf: (CuratedGgufPreset) -> Unit,
+    onCancelGgufDownload: () -> Unit,
+    onClearDownloadStatus: () -> Unit,
+    onActivateGgufModel: (LocalGgufModel) -> Unit,
+    onUnloadGgufModel: () -> Unit,
+    onDeleteGgufModel: (LocalGgufModel) -> Unit,
+    onSaveSystemPrompt: (String) -> Unit,
+    onCheckForUpdate: () -> Unit,
+    onStartAppUpdate: () -> Unit,
+    onInstallPendingUpdate: () -> Unit,
+    onCancelAppUpdate: () -> Unit,
+    onDismissAppUpdate: () -> Unit
+) {
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    var showQuickActions by rememberSaveable { mutableStateOf(false) }
+    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+    var showGgufSheet by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = drawerState.isOpen || showQuickActions || showAccountSheet || showGgufSheet) {
+        when {
+            showGgufSheet -> showGgufSheet = false
+            showQuickActions -> showQuickActions = false
+            showAccountSheet -> showAccountSheet = false
+            drawerState.isOpen -> scope.launch { drawerState.close() }
+        }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            LumenDrawerContent(
+                account = state.account,
+                conversations = state.conversations,
+                activeConversationId = state.activeConversationId,
+                searchQuery = state.searchQuery,
+                onSearchChanged = onSearchChanged,
+                onNewChat = {
+                    onNewChat()
+                    scope.launch { drawerState.close() }
+                },
+                onOpenGgufModels = {
+                    scope.launch { drawerState.close() }
+                    showGgufSheet = true
+                },
+                onSelectConversation = { id ->
+                    onSelectConversation(id)
+                    scope.launch { drawerState.close() }
+                },
+                onDeleteConversation = onDeleteConversation,
+                onOpenAccountSheet = {
+                    scope.launch { drawerState.close() }
+                    showAccountSheet = true
+                }
+            )
+        }
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    LumenTopBar(
+                        engineState = state.ggufEngineState,
+                        downloadState = state.ggufDownloadState,
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onNewChat = onNewChat,
+                        onModeBadgeClick = { showGgufSheet = true }
+                    )
+                },
+                bottomBar = {
+                    val downloadingState = state.ggufDownloadState as? GgufDownloadState.Downloading
+                    ChatComposer(
+                        text = state.composerText,
+                        isGenerating = state.isGenerating,
+                        isChatUnlocked = state.isOfflineModelReady,
+                        isDownloading = downloadingState != null,
+                        downloadPercent = downloadingState?.percent ?: 0,
+                        onTextChanged = onComposerChanged,
+                        onSend = { onSendMessage(null) },
+                        onStop = onStopGeneration,
+                        onQuickActionsClick = { showQuickActions = true },
+                        onOpenModels = { showGgufSheet = true }
+                    )
+                }
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AppUpdateBanner(
+                        updateState = state.appUpdateState,
+                        onUpdateClick = onStartAppUpdate,
+                        onInstallClick = onInstallPendingUpdate,
+                        onCancelDownload = onCancelAppUpdate,
+                        onDismiss = onDismissAppUpdate
+                    )
+                    if (state.messages.isEmpty()) {
+                        ChatEmptyState(
+                            engineState = state.ggufEngineState,
+                            downloadState = state.ggufDownloadState,
+                            hasInstalledModels = state.installedGgufModels.isNotEmpty(),
+                            onOpenGgufSheet = { showGgufSheet = true },
+                            onDownloadDefaultModel = {
+                                state.curatedPresets.firstOrNull()?.let(onDownloadPresetGguf)
+                            },
+                            onActivateInstalledModel = {
+                                state.installedGgufModels.firstOrNull()?.let(onActivateGgufModel)
+                            },
+                            onCancelDownload = onCancelGgufDownload,
+                            onSuggestionClick = { prompt -> onSendMessage(prompt) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        ChatMessageList(
+                            messages = state.messages,
+                            streamingMessageId = state.streamingMessageId,
+                            onRegenerateLast = onRegenerateLast,
+                            onSendAsNotification = { content ->
+                                val snippet = content
+                                    .replace("[Respuesta de muestra · Sin modelo GGUF activo]", "")
+                                    .trim()
+                                    .take(110)
+                                onSendPushNotification("Mensaje guardado de Lumen AI", snippet)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            FloatingPushBanner(
+                banner = state.pushBanner,
+                onDismiss = onDismissBanner,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
+    }
+
+    if (showQuickActions) {
+        QuickActionsBottomSheet(
+            onDismiss = { showQuickActions = false },
+            onOpenGgufModels = { showGgufSheet = true },
+            onSendTestNotification = {
+                onSendPushNotification(
+                    "Notificación de prueba",
+                    "Lumen AI está listo para enviarte avisos push."
+                )
+            },
+            onSchedule10sNotification = {
+                onSchedulePushNotification(
+                    "Recordatorio de Lumen AI",
+                    "Este es tu aviso programado hace 10 segundos.",
+                    10
+                )
+            },
+            onOpenAccountSettings = { showAccountSheet = true }
+        )
+    }
+
+    if (showAccountSheet) {
+        DeviceAccountAndNotificationsSheet(
+            account = state.account,
+            totalConversations = state.totalConversationsCount,
+            totalMessages = state.totalMessagesCount,
+            hasNotificationPermission = state.hasNotificationPermission,
+            appUpdateState = state.appUpdateState,
+            isUpdateRepoConfigured = state.isUpdateRepoConfigured,
+            onPermissionUpdated = onPermissionUpdated,
+            onUpdateDisplayName = onUpdateDisplayName,
+            onToggleNotifications = onToggleNotifications,
+            onToggleNotifyOnResponse = onToggleNotifyOnResponse,
+            onSendTestNotification = {
+                onSendPushNotification(
+                    "Notificación de prueba",
+                    "Los avisos push de Lumen AI están funcionando correctamente."
+                )
+            },
+            onSchedule10sNotification = {
+                onSchedulePushNotification(
+                    "Aviso programado de Lumen AI",
+                    "Notificación push recibida tras 10 segundos.",
+                    10
+                )
+            },
+            onCheckForUpdate = onCheckForUpdate,
+            onStartAppUpdate = onStartAppUpdate,
+            onInstallPendingUpdate = onInstallPendingUpdate,
+            onReopenWelcome = onReopenWelcome,
+            onClearHistory = onClearHistory,
+            onDismiss = { showAccountSheet = false }
+        )
+    }
+
+    if (showGgufSheet) {
+        GgufModelsBottomSheet(
+            installedModels = state.installedGgufModels,
+            curatedPresets = state.curatedPresets,
+            downloadState = state.ggufDownloadState,
+            engineState = state.ggufEngineState,
+            customSystemPrompt = state.account?.customSystemPrompt
+                ?: com.example.data.DeviceAccount.DEFAULT_SYSTEM_PROMPT,
+            onSaveSystemPrompt = onSaveSystemPrompt,
+            onDownloadPreset = onDownloadPresetGguf,
+            onCancelDownload = onCancelGgufDownload,
+            onClearDownloadStatus = onClearDownloadStatus,
+            onActivateModel = onActivateGgufModel,
+            onUnloadModel = onUnloadGgufModel,
+            onDeleteModel = onDeleteGgufModel,
+            onDismiss = { showGgufSheet = false }
+        )
+    }
+}

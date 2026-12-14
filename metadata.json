@@ -1,0 +1,6 @@
+{
+  "name": "Lumen AI",
+  "description": "Asistente conversacional minimalista en modo blanco con animaciones fluidas, historial guardado y notificaciones push.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
