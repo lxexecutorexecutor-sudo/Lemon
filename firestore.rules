@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidMember(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.joinedAt is timestamp &&
+             data.joinedAt <= request.time &&
+             data.lastSeenAt is timestamp &&
+             data.lastSeenAt <= request.time;
+    }
+
+    function isValidMemberStats(data) {
+      return data.totalMembers is int &&
+             data.totalMembers >= 1 &&
+             data.totalMembers <= 100000000 &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /members/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'joinedAt', 'lastSeenAt']) &&
+                       incoming().keys().hasOnly(['userId', 'joinedAt', 'lastSeenAt']) &&
+                       incoming().userId == request.auth.uid &&
+                       isValidMember(incoming()) &&
+                       getAfter(/databases/$(database)/documents/app_stats/members).data.totalMembers ==
+                         (exists(/databases/$(database)/documents/app_stats/members)
+                           ? get(/databases/$(database)/documents/app_stats/members).data.totalMembers + 1
+                           : 1);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidMember(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().joinedAt == existing().joinedAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastSeenAt']);
+
+      allow delete: if false;
+    }
+
+    match /app_stats/{statId} {
+      allow get: if isSignedIn() && isValidId(statId) && statId == 'members';
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(statId) &&
+                       statId == 'members' &&
+                       incoming().keys().hasAll(['totalMembers', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['totalMembers', 'updatedAt']) &&
+                       isValidMemberStats(incoming()) &&
+                       incoming().totalMembers == 1 &&
+                       !exists(/databases/$(database)/documents/members/$(request.auth.uid)) &&
+                       existsAfter(/databases/$(database)/documents/members/$(request.auth.uid));
+
+      allow update: if isSignedIn() &&
+                       isValidId(statId) &&
+                       statId == 'members' &&
+                       isValidMemberStats(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['totalMembers', 'updatedAt']) &&
+                       incoming().totalMembers == existing().totalMembers + 1 &&
+                       !exists(/databases/$(database)/documents/members/$(request.auth.uid)) &&
+                       existsAfter(/databases/$(database)/documents/members/$(request.auth.uid));
+
+      allow delete: if false;
+    }
+  }
+}

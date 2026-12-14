@@ -29,6 +29,7 @@ import com.example.data.gguf.CuratedGgufPreset
 import com.example.data.gguf.GgufDownloadState
 import com.example.data.gguf.LocalGgufModel
 import com.example.ui.LumenUiState
+import com.example.ui.MembersUiState
 import com.example.ui.components.AttachmentViewerDialog
 import com.example.ui.components.ChatComposer
 import com.example.ui.components.ChatEmptyState
@@ -47,6 +48,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatScreen(
     state: LumenUiState,
+    membersUiState: MembersUiState,
+    onRetryMembersSync: () -> Unit,
+    onSignOut: () -> Unit,
     onSearchChanged: (String) -> Unit,
     onComposerChanged: (String) -> Unit,
     onSendMessage: (String?) -> Unit,
@@ -292,6 +296,9 @@ fun ChatScreen(
             hasNotificationPermission = state.hasNotificationPermission,
             appUpdateState = state.appUpdateState,
             isUpdateRepoConfigured = state.isUpdateRepoConfigured,
+            membersUiState = membersUiState,
+            onRetryMembersSync = onRetryMembersSync,
+            onSignOut = onSignOut,
             onPermissionUpdated = onPermissionUpdated,
             onUpdateDisplayName = onUpdateDisplayName,
             onToggleNotifications = onToggleNotifications,

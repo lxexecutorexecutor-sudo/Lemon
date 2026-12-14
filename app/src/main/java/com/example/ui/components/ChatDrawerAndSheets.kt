@@ -64,9 +64,14 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.DeviceAccount
 import com.example.data.local.ConversationEntity
+import com.example.ui.MembersUiState
+import com.example.ui.screens.GoogleSignInCompactButton
 import com.example.ui.theme.LumenAmber
 import com.example.ui.theme.LumenAmberSoft
 import com.example.ui.theme.LumenEmerald
+import com.example.ui.theme.LumenEmeraldSoft
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.text.font.FontWeight
 import com.example.update.AppUpdateState
 import java.util.Calendar
 
@@ -501,6 +506,9 @@ fun DeviceAccountAndNotificationsSheet(
     hasNotificationPermission: Boolean,
     appUpdateState: AppUpdateState,
     isUpdateRepoConfigured: Boolean,
+    membersUiState: MembersUiState,
+    onRetryMembersSync: () -> Unit,
+    onSignOut: () -> Unit,
     onPermissionUpdated: () -> Unit,
     onUpdateDisplayName: (String) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
@@ -874,6 +882,148 @@ fun DeviceAccountAndNotificationsSheet(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Borrar historial")
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            var authError by remember { mutableStateOf<String?>(null) }
+
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("members_count_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = LumenEmeraldSoft,
+                            border = BorderStroke(1.dp, LumenEmerald.copy(alpha = 0.25f)),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = AppIcons.Group,
+                                    contentDescription = null,
+                                    tint = LumenEmerald,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.members_section_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            val subtitle = when (membersUiState) {
+                                MembersUiState.Unauthenticated -> stringResource(R.string.members_connect_prompt)
+                                MembersUiState.Loading -> stringResource(R.string.members_loading)
+                                is MembersUiState.Success -> {
+                                    if (membersUiState.totalMembers == 1L) {
+                                        stringResource(R.string.members_singular)
+                                    } else {
+                                        stringResource(R.string.members_plural)
+                                    }
+                                }
+                                is MembersUiState.Error -> membersUiState.message
+                            }
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        when (membersUiState) {
+                            MembersUiState.Unauthenticated -> Unit
+                            MembersUiState.Loading -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = LumenEmerald,
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                            is MembersUiState.Success -> {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.background,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Text(
+                                        text = membersUiState.totalMembers.toString(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = LumenEmerald,
+                                        modifier = Modifier
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            .testTag("members_count_value")
+                                    )
+                                }
+                            }
+                            is MembersUiState.Error -> {
+                                TextButton(
+                                    onClick = onRetryMembersSync,
+                                    modifier = Modifier.testTag("members_retry_button")
+                                ) {
+                                    Text(stringResource(R.string.members_retry))
+                                }
+                            }
+                        }
+                    }
+
+                    if (membersUiState is MembersUiState.Unauthenticated) {
+                        GoogleSignInCompactButton(
+                            onAuthSuccess = { authError = null },
+                            onAuthError = { msg -> authError = msg },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (!authError.isNullOrBlank()) {
+                        Text(
+                            text = authError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            if (membersUiState !is MembersUiState.Unauthenticated) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onSignOut()
+                        },
+                        modifier = Modifier.testTag("settings_sign_out_button")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Logout,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.auth_sign_out))
+                    }
                 }
             }
 

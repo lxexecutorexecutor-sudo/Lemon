@@ -721,6 +721,65 @@ object AppIcons {
         }
     }
 
+    val Group: ImageVector by lazy {
+        icon("Group") {
+            moveTo(16f, 11f)
+            curveToRelative(1.66f, 0f, 2.99f, -1.34f, 2.99f, -3f)
+            reflectiveCurveTo(17.66f, 5f, 16f, 5f)
+            reflectiveCurveToRelative(-3f, 1.34f, -3f, 3f)
+            reflectiveCurveToRelative(1.34f, 3f, 3f, 3f)
+            close()
+            moveTo(8f, 11f)
+            curveToRelative(1.66f, 0f, 2.99f, -1.34f, 2.99f, -3f)
+            reflectiveCurveTo(9.66f, 5f, 8f, 5f)
+            reflectiveCurveTo(5f, 6.34f, 5f, 8f)
+            reflectiveCurveToRelative(1.34f, 3f, 3f, 3f)
+            close()
+            moveTo(8f, 13f)
+            curveToRelative(-2.33f, 0f, -7f, 1.17f, -7f, 3.5f)
+            verticalLineTo(19f)
+            horizontalLineToRelative(14f)
+            verticalLineToRelative(-2.5f)
+            curveToRelative(0f, -2.33f, -4.67f, -3.5f, -7f, -3.5f)
+            close()
+            moveTo(16f, 13f)
+            curveToRelative(-0.29f, 0f, -0.62f, 0.02f, -0.97f, 0.05f)
+            curveToRelative(1.16f, 0.84f, 1.97f, 1.97f, 1.97f, 3.45f)
+            verticalLineTo(19f)
+            horizontalLineToRelative(6f)
+            verticalLineToRelative(-2.5f)
+            curveToRelative(0f, -2.33f, -4.67f, -3.5f, -7f, -3.5f)
+            close()
+        }
+    }
+
+    val Logout: ImageVector by lazy {
+        icon("Logout") {
+            moveTo(17f, 7f)
+            lineToRelative(-1.41f, 1.41f)
+            lineTo(18.17f, 11f)
+            horizontalLineTo(8f)
+            verticalLineToRelative(2f)
+            horizontalLineToRelative(10.17f)
+            lineToRelative(-2.58f, 2.58f)
+            lineTo(17f, 17f)
+            lineToRelative(5f, -5f)
+            close()
+            moveTo(4f, 5f)
+            horizontalLineToRelative(8f)
+            verticalLineTo(3f)
+            horizontalLineTo(4f)
+            curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+            verticalLineToRelative(14f)
+            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+            horizontalLineToRelative(8f)
+            verticalLineToRelative(-2f)
+            horizontalLineTo(4f)
+            verticalLineTo(5f)
+            close()
+        }
+    }
+
     private inline fun icon(
         name: String,
         pathBuilder: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit
