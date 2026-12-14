@@ -294,14 +294,39 @@ class ExampleRobolectricTest {
         assertTrue(standaloneDoc.contains("""id="caja""""))
         assertTrue(standaloneDoc.contains("background: #0F1117"))
         assertTrue(standaloneDoc.contains("width: 140px"))
+        assertFalse(standaloneDoc.contains("Título principal"))
 
-        val pairedDoc = com.example.ui.components.RichMessageParser.buildHtmlDocument(
+        // Default CSS preview stays pure CSS even if companionHtml exists unless toggled on
+        val defaultCssOnlyDoc = com.example.ui.components.RichMessageParser.buildHtmlDocument(
             code = ".cuadrado { background: red; }",
             language = "css",
             companionHtml = """<div class="cuadrado">Cuadro real</div>"""
         )
+        assertFalse(defaultCssOnlyDoc.contains("Cuadro real"))
+
+        val pairedDoc = com.example.ui.components.RichMessageParser.buildHtmlDocument(
+            code = ".cuadrado { background: red; }",
+            language = "css",
+            companionHtml = """<div class="cuadrado">Cuadro real</div>""",
+            useCompanionHtml = true
+        )
         assertTrue(pairedDoc.contains("""<div class="cuadrado">Cuadro real</div>"""))
         assertTrue(pairedDoc.contains(".cuadrado { background: red; }"))
+
+        // Style-only block wrapped in <style> unwraps into pure css block
+        val wrappedCssSegments = com.example.ui.components.RichMessageParser.parseSegments(
+            """
+            ```html
+            <style>
+            .cuadrado { width: 100px; height: 100px; background: blue; }
+            </style>
+            ```
+            """.trimIndent()
+        )
+        assertEquals(1, wrappedCssSegments.size)
+        val cssBlock = wrappedCssSegments.first() as com.example.ui.components.MessageSegment.CodeBlock
+        assertEquals("css", cssBlock.language)
+        assertFalse(cssBlock.code.contains("<style>"))
     }
 
     @Test

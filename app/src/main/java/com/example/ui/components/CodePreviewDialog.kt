@@ -111,10 +111,14 @@ fun CodePreviewDialog(
         }
     }
 
+    val isCssPreview = request.language.lowercase() in setOf("css", "scss")
     val isWebPreview = request.language.lowercase() in setOf(
         "html", "htm", "css", "scss", "svg", "javascript", "js"
     )
-    val htmlDocument = remember(request, darkCanvas) {
+    var combineWithHtml by remember(request) {
+        mutableStateOf(!isCssPreview && request.companionHtml.isNotBlank())
+    }
+    val htmlDocument = remember(request, darkCanvas, combineWithHtml) {
         if (isWebPreview) {
             RichMessageParser.buildHtmlDocument(
                 code = request.code,
@@ -122,7 +126,8 @@ fun CodePreviewDialog(
                 companionHtml = request.companionHtml,
                 companionCss = request.companionCss,
                 companionJs = request.companionJs,
-                darkCanvas = darkCanvas
+                darkCanvas = darkCanvas,
+                useCompanionHtml = combineWithHtml
             )
         } else {
             ""
@@ -176,8 +181,10 @@ fun CodePreviewDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             val subtitle = when {
-                                isWebPreview && request.companionHtml.isNotBlank() &&
-                                    request.language.lowercase() in setOf("css", "scss", "javascript", "js") ->
+                                isCssPreview && combineWithHtml && request.companionHtml.isNotBlank() ->
+                                    "CSS combinado con el HTML del mensaje"
+                                isCssPreview -> "Vista previa visual de estilos CSS"
+                                isWebPreview && request.companionHtml.isNotBlank() ->
                                     "Combinado con el HTML del mensaje"
                                 isWebPreview -> "Renderizado en vivo sin internet"
                                 else -> "Inspector de estructura y consola Java"
@@ -283,6 +290,31 @@ fun CodePreviewDialog(
                                     color = if (darkCanvas) Color.White else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                 )
+                            }
+                            if (isCssPreview && request.companionHtml.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (combineWithHtml) LumenEmeraldSoft else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (combineWithHtml) LumenEmerald.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .clickable {
+                                            combineWithHtml = !combineWithHtml
+                                            consoleEntries.clear()
+                                            reloadKey++
+                                        }
+                                        .testTag("preview_css_html_toggle")
+                                ) {
+                                    Text(
+                                        text = if (combineWithHtml) "Con HTML" else "Solo CSS",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (combineWithHtml) LumenEmeraldDark else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }

@@ -37,7 +37,8 @@ data class DeviceAccount(
                 "Nunca menciones nombres internos ni arquitectura oculta. " +
                 "Cuando resuelvas problemas complejos o de programación, razona brevemente dentro de <think>...</think> antes de dar la respuesta final. " +
                 "Entrega siempre código completo, limpio y funcional sin omitir partes con comentarios como '...'. " +
-                "Usa bloques Markdown con su lenguaje exacto (```html, ```css, ```java, ```javascript). Si te piden una web, diseño visual o componente CSS/JS, asegúrate de incluir estilos completos y semánticos."
+                "Usa bloques Markdown con su lenguaje exacto (```html, ```css, ```java, ```javascript). " +
+                "Regla importante: si el usuario pide código o estilos en CSS (por ejemplo animaciones, colores, botones o figuras en CSS), responde SOLO con un bloque ```css puro y limpio, SIN envolverlo en <!DOCTYPE html>, <html> ni <style>. Solo usa ```html cuando pidan explícitamente HTML o una página web completa."
     }
 }
 

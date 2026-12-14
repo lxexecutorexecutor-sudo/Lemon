@@ -39,8 +39,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +66,8 @@ fun RichAssistantMessageBody(
     rawContent: String,
     isStreaming: Boolean,
     onPreviewCode: (CodePreviewRequest) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    messageId: String = ""
 ) {
     val parsed = remember(rawContent, isStreaming) {
         RichMessageParser.parseAssistantContent(rawContent, isStreaming)
@@ -118,20 +121,24 @@ fun RichAssistantMessageBody(
                     }
                     is MessageSegment.CodeBlock -> {
                         val lang = segment.language.lowercase()
-                        CodeBlockCard(
-                            block = segment,
-                            onPreview = {
-                                onPreviewCode(
-                                    CodePreviewRequest(
-                                        language = segment.language,
-                                        code = segment.code,
-                                        companionHtml = if (lang in setOf("css", "scss", "javascript", "js")) companionHtml else "",
-                                        companionCss = if (lang in setOf("html", "htm", "svg", "javascript", "js")) companionCss else "",
-                                        companionJs = if (lang in setOf("html", "htm", "css", "scss", "svg")) companionJs else ""
+                        val blockKey = "${messageId}_code_$index"
+                        key(blockKey) {
+                            CodeBlockCard(
+                                block = segment,
+                                blockKey = blockKey,
+                                onPreview = {
+                                    onPreviewCode(
+                                        CodePreviewRequest(
+                                            language = segment.language,
+                                            code = segment.code,
+                                            companionHtml = if (lang in setOf("css", "scss", "javascript", "js")) companionHtml else "",
+                                            companionCss = if (lang in setOf("html", "htm", "svg", "javascript", "js")) companionCss else "",
+                                            companionJs = if (lang in setOf("html", "htm", "css", "scss", "svg")) companionJs else ""
+                                        )
                                     )
-                                )
-                            }
-                        )
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -308,11 +315,12 @@ private const val COLLAPSED_LINE_LIMIT = 14
 fun CodeBlockCard(
     block: MessageSegment.CodeBlock,
     onPreview: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    blockKey: String = ""
 ) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    var expanded by remember(block.code) { mutableStateOf(false) }
+    var expanded by rememberSaveable(blockKey) { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
         if (copied) {

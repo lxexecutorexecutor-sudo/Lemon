@@ -105,11 +105,13 @@ object RichMessageParser {
                     codeLang = rawFence.split(Regex("\\s+")).firstOrNull().orEmpty().lowercase()
                     codeBuffer.clear()
                 } else {
-                    val codeText = codeBuffer.toString().trimEnd()
+                    val rawCode = codeBuffer.toString().trimEnd()
+                    val resolvedLang = resolveLanguage(codeLang, rawCode)
+                    val (finalLang, finalCode) = unwrapStyleOnlyCss(resolvedLang, rawCode)
                     segments.add(
                         MessageSegment.CodeBlock(
-                            language = resolveLanguage(codeLang, codeText),
-                            code = codeText,
+                            language = finalLang,
+                            code = finalCode,
                             isClosed = true
                         )
                     )
@@ -127,11 +129,13 @@ object RichMessageParser {
         }
 
         if (inCode) {
-            val codeText = codeBuffer.toString().trimEnd()
+            val rawCode = codeBuffer.toString().trimEnd()
+            val resolvedLang = resolveLanguage(codeLang, rawCode)
+            val (finalLang, finalCode) = unwrapStyleOnlyCss(resolvedLang, rawCode)
             segments.add(
                 MessageSegment.CodeBlock(
-                    language = resolveLanguage(codeLang, codeText),
-                    code = codeText,
+                    language = finalLang,
+                    code = finalCode,
                     isClosed = false
                 )
             )
@@ -140,6 +144,27 @@ object RichMessageParser {
         }
 
         return segments
+    }
+
+    private fun unwrapStyleOnlyCss(language: String, code: String): Pair<String, String> {
+        if (language != "html" && language != "código") return language to code
+        val styleMatches = Regex("""<style[^>]*>(.*?)</style>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            .findAll(code)
+            .toList()
+        if (styleMatches.isEmpty()) return language to code
+
+        val withoutStyles = code
+            .replace(Regex("""<!DOCTYPE[^>]*>""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""<style[^>]*>.*?</style>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), "")
+            .replace(Regex("""</?(?:html|head|meta|title|body)[^>]*>""", RegexOption.IGNORE_CASE), "")
+            .trim()
+
+        return if (withoutStyles.isEmpty()) {
+            val pureCss = styleMatches.joinToString("\n\n") { it.groupValues[1].trim() }.trim()
+            "css" to pureCss
+        } else {
+            language to code
+        }
     }
 
     fun resolveLanguage(explicitLang: String, code: String): String {
@@ -160,15 +185,16 @@ object RichMessageParser {
         }
         val sample = code.trim()
         return when {
-            sample.startsWith("<!doctype", ignoreCase = true) ||
-                sample.contains("<html", ignoreCase = true) ||
-                sample.contains("<body", ignoreCase = true) ||
-                sample.contains("<style", ignoreCase = true) ||
-                Regex("""<[a-zA-Z][a-zA-Z0-9-]*(\s+[^>]*)?>.*</[a-zA-Z][a-zA-Z0-9-]*>""", RegexOption.DOT_MATCHES_ALL)
-                    .containsMatchIn(sample) -> "html"
             sample.contains("public class ", ignoreCase = false) ||
                 sample.contains("System.out.print") ||
                 sample.contains("public static void main") -> "java"
+            Regex("""<style[^>]*>.*</style>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).containsMatchIn(sample) &&
+                !Regex("""<(div|p|h1|h2|h3|button|section|main|header|footer|ul|table)\b""", RegexOption.IGNORE_CASE).containsMatchIn(sample) -> "css"
+            sample.startsWith("<!doctype", ignoreCase = true) ||
+                sample.contains("<html", ignoreCase = true) ||
+                sample.contains("<body", ignoreCase = true) ||
+                Regex("""<[a-zA-Z][a-zA-Z0-9-]*(\s+[^>]*)?>.*</[a-zA-Z][a-zA-Z0-9-]*>""", RegexOption.DOT_MATCHES_ALL)
+                    .containsMatchIn(sample) -> "html"
             sample.contains("@keyframes", ignoreCase = true) ||
                 sample.contains(":root", ignoreCase = true) ||
                 Regex("""([.#]?[a-zA-Z_*][a-zA-Z0-9_,\s.:>#~+*()-]*)\s*\{[^}]*(color|background|background-color|display|width|height|margin|padding|border|border-radius|flex|grid|font-size|transform|animation)\s*:""", RegexOption.IGNORE_CASE)
@@ -192,7 +218,8 @@ object RichMessageParser {
         companionHtml: String = "",
         companionCss: String = "",
         companionJs: String = "",
-        darkCanvas: Boolean = false
+        darkCanvas: Boolean = false,
+        useCompanionHtml: Boolean = language.lowercase() in setOf("javascript", "js")
     ): String {
         val lang = language.lowercase()
         val canvasBg = if (darkCanvas) "#0F1117" else "#FFFFFF"
@@ -235,7 +262,7 @@ object RichMessageParser {
 
         if (lang == "css" || lang == "scss") {
             val normalizedCss = normalizeStandaloneCss(code)
-            if (companionHtml.isNotBlank()) {
+            if (useCompanionHtml && companionHtml.isNotBlank()) {
                 val combinedCss = buildString {
                     if (companionCss.isNotBlank()) append(companionCss).append("\n\n")
                     append(normalizedCss)
@@ -275,7 +302,7 @@ object RichMessageParser {
 
             val idSamples = idSelectors.joinToString("\n") { idName ->
                 val needsText = !selectorDeclaresExplicitSize(strippedForSelectors, "#$idName")
-                val inner = if (needsText) "Elemento #$idName" else ""
+                val inner = if (needsText) "#$idName" else ""
                 """
                     <div class="lumen-stage-item">
                       <span class="lumen-chip-label">#$idName</span>
@@ -288,7 +315,7 @@ object RichMessageParser {
                 val needsText = !selectorDeclaresExplicitSize(strippedForSelectors, ".$cls")
                 val inner = when {
                     cls.contains("btn", ignoreCase = true) || cls.contains("boton", ignoreCase = true) -> "Botón .$cls"
-                    needsText -> "Elemento .$cls"
+                    needsText -> ".$cls"
                     else -> ""
                 }
                 val tag = if (cls.contains("btn", ignoreCase = true) || cls.contains("boton", ignoreCase = true)) "button" else "div"
@@ -300,29 +327,8 @@ object RichMessageParser {
                 """.trimIndent()
             }
 
-            val showTagPlayground = (classSelectors.isEmpty() && idSelectors.isEmpty()) ||
-                Regex("""\b(h1|h2|h3|p|a|button|input|ul|li|nav|table)\s*[,{:]""", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(strippedForSelectors)
-
-            val tagPlaygroundHtml = if (showTagPlayground) {
-                """
-                    <div class="lumen-stage-item">
-                      <span class="lumen-chip-label">Elementos HTML base</span>
-                      <div class="lumen-tag-demo">
-                        <h1>Título principal</h1>
-                        <h2>Subtítulo de sección</h2>
-                        <p>Párrafo de ejemplo con <a href="#">enlace interactivo</a> y texto de prueba.</p>
-                        <div class="lumen-inline-row">
-                          <button type="button">Botón</button>
-                          <input type="text" placeholder="Campo de texto" />
-                        </div>
-                        <ul><li>Primer elemento</li><li>Segundo elemento</li></ul>
-                      </div>
-                    </div>
-                """.trimIndent()
-            } else {
-                ""
-            }
+            // Build only targeted elements for tag selectors actually styled in CSS (no generic HTML page boilerplate!)
+            val targetedTagHtml = buildTargetedCssTagSamples(strippedForSelectors, classSelectors.isEmpty() && idSelectors.isEmpty())
 
             return """
                 <!DOCTYPE html>
@@ -355,11 +361,13 @@ object RichMessageParser {
                       border: 1px solid $stageBorder;
                       display: flex;
                       flex-direction: column;
-                      align-items: flex-start;
-                      gap: 10px;
+                      align-items: center;
+                      justify-content: center;
+                      gap: 12px;
                       overflow-x: auto;
                     }
                     .lumen-chip-label {
+                      align-self: flex-start;
                       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
                       font-size: 11px;
                       font-weight: 600;
@@ -368,12 +376,6 @@ object RichMessageParser {
                       border: 1px solid $stageBorder;
                       padding: 2px 8px;
                       border-radius: 999px;
-                    }
-                    .lumen-inline-row {
-                      display: flex;
-                      flex-wrap: wrap;
-                      gap: 10px;
-                      align-items: center;
                     }
                   </style>
                   <style>
@@ -384,7 +386,7 @@ object RichMessageParser {
                   <div class="lumen-stage-root">
                     $idSamples
                     $classSamples
-                    $tagPlaygroundHtml
+                    $targetedTagHtml
                   </div>
                 </body>
                 </html>
@@ -490,6 +492,33 @@ object RichMessageParser {
             return ".cuadrado {\n  $trimmed\n}"
         }
         return trimmed
+    }
+
+    private fun buildTargetedCssTagSamples(strippedCss: String, noClassOrIdFound: Boolean): String {
+        val tagsPresent = Regex("""(?:^|[}\s,])(h1|h2|h3|p|a|button|input|ul|li|nav|table|div|span|body)\s*[,{:]""", RegexOption.IGNORE_CASE)
+            .findAll(strippedCss)
+            .map { it.groupValues[1].lowercase() }
+            .distinct()
+            .toList()
+
+        val parts = mutableListOf<String>()
+        if ("h1" in tagsPresent) parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">h1</span><h1>Encabezado H1</h1></div>"""
+        if ("h2" in tagsPresent) parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">h2</span><h2>Encabezado H2</h2></div>"""
+        if ("h3" in tagsPresent) parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">h3</span><h3>Encabezado H3</h3></div>"""
+        if ("p" in tagsPresent) parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">p</span><p>Texto estilizado con CSS.</p></div>"""
+        if ("a" in tagsPresent) parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">a</span><a href="#">Enlace CSS</a></div>"""
+        if ("button" in tagsPresent) parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">button</span><button type="button">Botón CSS</button></div>"""
+        if ("input" in tagsPresent) parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">input</span><input type="text" placeholder="Campo CSS" /></div>"""
+        if ("ul" in tagsPresent || "li" in tagsPresent) parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">ul / li</span><ul><li>Elemento 1</li><li>Elemento 2</li></ul></div>"""
+        if ("div" in tagsPresent && noClassOrIdFound) {
+            val inner = if (selectorDeclaresExplicitSize(strippedCss, "div")) "" else "div"
+            parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">div</span><div>$inner</div></div>"""
+        }
+
+        if (parts.isEmpty() && noClassOrIdFound) {
+            parts += """<div class="lumen-stage-item"><span class="lumen-chip-label">CSS activo</span><div class="cuadrado" style="width:96px;height:96px;border-radius:16px;border:1px dashed currentColor;display:flex;align-items:center;justify-content:center;font-size:12px;">CSS</div></div>"""
+        }
+        return parts.joinToString("\n")
     }
 
     private fun selectorDeclaresExplicitSize(css: String, selector: String): Boolean {

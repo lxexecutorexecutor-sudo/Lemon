@@ -24,6 +24,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,9 +67,12 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +116,7 @@ import com.example.ui.theme.LumenErrorSoft
 import com.example.ui.theme.LumenInkPrimary
 import com.example.update.AppUpdateState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -864,45 +869,136 @@ fun ChatMessageList(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var autoFollowBottom by remember { mutableStateOf(true) }
+    var isProgrammaticScroll by remember { mutableStateOf(false) }
+    var previousMessageCount by remember { mutableIntStateOf(messages.size) }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+    // Pause auto-follow immediately whenever the user starts dragging manually
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                autoFollowBottom = false
+            }
         }
     }
 
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        modifier = modifier
-            .fillMaxSize()
-            .widthIn(max = 680.dp)
-    ) {
-        items(
-            items = messages,
-            key = { it.id }
-        ) { message ->
-            if (message.role == "user") {
-                UserMessageBubble(
-                    message = message,
-                    onViewAttachment = onViewAttachment
-                )
-            } else {
-                val isStreaming = message.id == streamingMessageId
-                val isLastAssistant = message.id == messages.lastOrNull { it.role == "assistant" }?.id
-                AssistantMessageRow(
-                    message = message,
-                    isStreaming = isStreaming,
-                    showRegenerate = isLastAssistant && !isStreaming,
-                    onRegenerate = onRegenerateLast,
-                    onNotify = { onSendAsNotification(message.content) },
-                    onPreviewCode = onPreviewCode
-                )
+    // Re-enable auto-follow only when the user manually scrolls back to the bottom
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
+            .collect { (scrolling, canScrollForward) ->
+                if (!isProgrammaticScroll) {
+                    if (!scrolling && !canScrollForward) {
+                        autoFollowBottom = true
+                    } else if (scrolling && canScrollForward) {
+                        autoFollowBottom = false
+                    }
+                }
+            }
+    }
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length) {
+        if (messages.isEmpty()) return@LaunchedEffect
+        val lastMsg = messages.lastOrNull()
+        val userJustSent = messages.size > previousMessageCount && lastMsg?.role == "user"
+        previousMessageCount = messages.size
+        if (userJustSent) {
+            autoFollowBottom = true
+        }
+        if (autoFollowBottom && !listState.isScrollInProgress) {
+            isProgrammaticScroll = true
+            try {
+                // Target the trailing Spacer item (index = messages.size) so we anchor at the true bottom
+                listState.scrollToItem(index = messages.size, scrollOffset = 0)
+            } finally {
+                isProgrammaticScroll = false
             }
         }
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+                .align(Alignment.Center)
+        ) {
+            items(
+                items = messages,
+                key = { it.id }
+            ) { message ->
+                if (message.role == "user") {
+                    UserMessageBubble(
+                        message = message,
+                        onViewAttachment = onViewAttachment
+                    )
+                } else {
+                    val isStreaming = message.id == streamingMessageId
+                    val isLastAssistant = message.id == messages.lastOrNull { it.role == "assistant" }?.id
+                    AssistantMessageRow(
+                        message = message,
+                        isStreaming = isStreaming,
+                        showRegenerate = isLastAssistant && !isStreaming,
+                        onRegenerate = onRegenerateLast,
+                        onNotify = { onSendAsNotification(message.content) },
+                        onPreviewCode = onPreviewCode
+                    )
+                }
+            }
+            item(key = "bottom_anchor_spacer") {
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+
+        AnimatedVisibility(
+            visible = !autoFollowBottom && listState.canScrollForward,
+            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.9f),
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.9f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        autoFollowBottom = true
+                        scope.launch {
+                            isProgrammaticScroll = true
+                            try {
+                                listState.animateScrollToItem(index = messages.size, scrollOffset = 0)
+                            } finally {
+                                isProgrammaticScroll = false
+                            }
+                        }
+                    }
+                    .testTag("jump_to_bottom_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Ir al final",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Ir al final",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
         }
     }
 }
@@ -1007,7 +1103,8 @@ private fun AssistantMessageRow(
             RichAssistantMessageBody(
                 rawContent = message.content,
                 isStreaming = isStreaming,
-                onPreviewCode = onPreviewCode
+                onPreviewCode = onPreviewCode,
+                messageId = message.id
             )
 
             if (message.isSampleNotice && !isStreaming && message.content.isNotBlank()) {
