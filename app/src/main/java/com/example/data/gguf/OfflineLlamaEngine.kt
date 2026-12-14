@@ -30,7 +30,7 @@ class OfflineLlamaEngine(private val context: Context) {
 
     companion object {
         private const val TAG = "OfflineLlamaEngine"
-        private const val CONTEXT_LENGTH = 2048
+        private const val CONTEXT_LENGTH = 4096
     }
 
     private val engineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -190,7 +190,7 @@ class OfflineLlamaEngine(private val context: Context) {
         sb.append(com.example.data.DeviceAccount.DEFAULT_SYSTEM_PROMPT).append("\n")
         sb.append("<|im_end|>\n")
 
-        val recent = priorMessages.takeLast(6)
+        val recent = priorMessages.takeLast(8)
         for (msg in recent) {
             if (msg.content.isBlank() && msg.attachmentsJson == "[]") continue
             val role = if (msg.role == "user") "user" else "assistant"

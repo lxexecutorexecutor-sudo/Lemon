@@ -272,24 +272,24 @@ private data class PromptSuggestion(
 
 private val defaultSuggestions = listOf(
     PromptSuggestion(
+        title = "Diseño HTML + CSS",
+        subtitle = "Tarjeta moderna lista para ver",
+        fullPrompt = "Crea una tarjeta moderna con botón usando HTML y CSS completo."
+    ),
+    PromptSuggestion(
+        title = "Código en Java",
+        subtitle = "Clase ejecutable con consola",
+        fullPrompt = "Escribe un programa completo en Java con un bucle for y salida System.out.println."
+    ),
+    PromptSuggestion(
         title = "IA sin internet",
         subtitle = "Qué puedes hacer con Lumen AI",
         fullPrompt = "Explícame brevemente cómo puedes ayudarme sin conexión a internet."
     ),
     PromptSuggestion(
-        title = "Notificaciones push",
-        subtitle = "Cómo funcionan los avisos",
-        fullPrompt = "¿Cómo funcionan las notificaciones push en Lumen AI?"
-    ),
-    PromptSuggestion(
         title = "Redacta un texto",
         subtitle = "Mensajes claros y directos",
         fullPrompt = "Ayúdame a redactar un mensaje breve y profesional."
-    ),
-    PromptSuggestion(
-        title = "Ideas nuevas",
-        subtitle = "Explora qué puedes hacer",
-        fullPrompt = "Dame ideas de lo que podemos hacer juntos en Lumen AI."
     )
 )
 

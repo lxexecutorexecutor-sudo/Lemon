@@ -238,19 +238,89 @@ class ExampleRobolectricTest {
     fun `java inspector extracts structure and evaluates stdout cleanly`() {
         val javaCode = """
             public class Saludo {
+                private int total = 10;
                 public static void main(String[] args) {
                     String app = "Lumen";
                     System.out.println("Hola " + app);
+                    int calc = 2 + 3 * 4;
+                    System.out.println("Calc=" + calc);
+                    if (calc >= 14) {
+                        System.out.println("OK");
+                    } else {
+                        System.out.println("NO");
+                    }
                     for (int i = 1; i <= 2; i++) {
                         System.out.println("Paso " + i);
+                    }
+                    int count = 0;
+                    while (count < 2) {
+                        System.out.println("W" + count);
+                        count++;
                     }
                 }
             }
         """.trimIndent()
         val result = com.example.ui.components.RichMessageParser.inspectJavaCode(javaCode)
         assertEquals(listOf("Saludo"), result.classNames)
+        assertTrue(result.fieldSignatures.contains("total"))
         assertTrue(result.methodSignatures.any { it.startsWith("main(") })
-        assertEquals(listOf("Hola Lumen", "Paso 1", "Paso 2"), result.consoleLines)
+        assertEquals(
+            listOf("Hola Lumen", "Calc=14", "OK", "Paso 1", "Paso 2", "W0", "W1"),
+            result.consoleLines
+        )
+    }
+
+    @Test
+    fun `standalone css and companion html previews render classes ids and dark canvas`() {
+        val cssSquare = """
+            .cuadrado {
+              width: 140px;
+              height: 140px;
+              background: #10a37f;
+              border-radius: 16px;
+            }
+            #caja {
+              color: #ffffff;
+              padding: 12px;
+            }
+        """.trimIndent()
+
+        val standaloneDoc = com.example.ui.components.RichMessageParser.buildHtmlDocument(
+            code = cssSquare,
+            language = "css",
+            darkCanvas = true
+        )
+        assertTrue(standaloneDoc.contains("""class="cuadrado""""))
+        assertTrue(standaloneDoc.contains("""id="caja""""))
+        assertTrue(standaloneDoc.contains("background: #0F1117"))
+        assertTrue(standaloneDoc.contains("width: 140px"))
+
+        val pairedDoc = com.example.ui.components.RichMessageParser.buildHtmlDocument(
+            code = ".cuadrado { background: red; }",
+            language = "css",
+            companionHtml = """<div class="cuadrado">Cuadro real</div>"""
+        )
+        assertTrue(pairedDoc.contains("""<div class="cuadrado">Cuadro real</div>"""))
+        assertTrue(pairedDoc.contains(".cuadrado { background: red; }"))
+    }
+
+    @Test
+    fun `syntax highlighter produces styled spans for html css and java`() {
+        val htmlStyled = com.example.ui.components.SyntaxHighlighter.highlight(
+            """<div class="cuadrado">Hola</div>""",
+            "html"
+        )
+        val cssStyled = com.example.ui.components.SyntaxHighlighter.highlight(
+            """.cuadrado { color: #10a37f; width: 100px; }""",
+            "css"
+        )
+        val javaStyled = com.example.ui.components.SyntaxHighlighter.highlight(
+            """public class App { int x = 5; }""",
+            "java"
+        )
+        assertTrue(htmlStyled.spanStyles.isNotEmpty())
+        assertTrue(cssStyled.spanStyles.isNotEmpty())
+        assertTrue(javaStyled.spanStyles.isNotEmpty())
     }
 
     @Test
