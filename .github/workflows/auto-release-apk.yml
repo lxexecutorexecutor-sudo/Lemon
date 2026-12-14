@@ -1,0 +1,76 @@
+name: Build & Publish APK Update
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read app version and check existing release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION_NAME}"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK 21
+        if: steps.version.outputs.exists == 'false'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        if: steps.version.outputs.exists == 'false'
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        if: steps.version.outputs.exists == 'false'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing keystore
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Build APK
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Prepare APK asset
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "lumen-ai-v${{ steps.version.outputs.version_name }}.apk"
+
+      - name: Publish Release with APK
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "lumen-ai-v${{ steps.version.outputs.version_name }}.apk" \
+            --target "${{ github.sha }}" \
+            --title "Lumen AI ${{ steps.version.outputs.version_name }}" \
+            --notes "Nueva versión ${{ steps.version.outputs.version_name }} disponible."
