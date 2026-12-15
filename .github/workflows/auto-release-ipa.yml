@@ -49,29 +49,27 @@ jobs:
           cd ios
           xcodebuild -resolvePackageDependencies -project LumenAI.xcodeproj -scheme LumenAI
 
-      - name: Build and Archive unsigned iOS app
+      - name: Build unsigned iOS app
         if: steps.version.outputs.exists == 'false'
         run: |
           cd ios
-          xcodebuild archive \
+          xcodebuild build \
             -project LumenAI.xcodeproj \
             -scheme LumenAI \
             -configuration Release \
             -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/LumenAI.xcarchive \
+            -derivedDataPath build \
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="-" \
-            PROVISIONING_PROFILE_SPECIFIER=""
+            CODE_SIGN_IDENTITY=""
 
       - name: Package IPA for free sideloading
         if: steps.version.outputs.exists == 'false'
         run: |
           mkdir -p ios/build/Payload
-          cp -R ios/build/LumenAI.xcarchive/Products/Applications/LumenAI.app ios/build/Payload/
+          cp -R ios/build/Build/Products/Release-iphoneos/LumenAI.app ios/build/Payload/
           cd ios/build
           zip -qry "lumen-ai-ios-v${{ steps.version.outputs.version_name }}.ipa" Payload
           rm -rf Payload
