@@ -52,7 +52,7 @@ jobs:
           mkdir -p ios/build/Payload
           cp -R ios/build/Build/Products/Release-iphoneos/LumenAI.app ios/build/Payload/
           cd ios/build
-          zip -qry "lumen-ai-ios-v1.5.ipa" Payload
+          zip -qry "lumen-ai-ios-v1.6.ipa" Payload
           rm -rf Payload
 
       - name: Publish iOS IPA Release
@@ -63,10 +63,10 @@ jobs:
           TAG="v${VERSION_NAME}-ios"
           IPA_PATH="ios/build/lumen-ai-ios-v${VERSION_NAME}.ipa"
 
-          # Clean up old tag/release if present to ensure clean upload
-          gh release delete "$TAG" --yes >/dev/null 2>&1 || true
-          git push origin --delete "$TAG" >/dev/null 2>&1 || true
-
-          gh release create "$TAG" "$IPA_PATH" \
-            --title "Lumen AI iOS ${VERSION_NAME}" \
-            --notes "Archivo .ipa sin firmar para iPhone/iPad (v${VERSION_NAME}). Instálalo gratis con AltStore, SideStore o Sideloadly usando tu Apple ID."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA_PATH" --clobber
+          else
+            gh release create "$TAG" "$IPA_PATH" \
+              --title "Lumen AI iOS ${VERSION_NAME}" \
+              --notes "Archivo .ipa sin firmar para iPhone/iPad (v${VERSION_NAME}). Instálalo gratis con AltStore, SideStore o Sideloadly usando tu Apple ID."
+          fi
