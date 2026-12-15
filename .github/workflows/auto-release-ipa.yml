@@ -19,23 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Read iOS version and check existing release
-        id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION_NAME=$(grep -m1 'MARKETING_VERSION:' ios/project.yml | sed -E 's/.*"([^"]+)".*/\1/')
-          TAG="v${VERSION_NAME}-ios"
-          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Install XcodeGen and generate Xcode project
-        if: steps.version.outputs.exists == 'false'
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
@@ -44,13 +28,11 @@ jobs:
           xcodegen generate
 
       - name: Resolve Swift Packages
-        if: steps.version.outputs.exists == 'false'
         run: |
           cd ios
           xcodebuild -resolvePackageDependencies -project LumenAI.xcodeproj -scheme LumenAI
 
       - name: Build unsigned iOS app
-        if: steps.version.outputs.exists == 'false'
         run: |
           cd ios
           xcodebuild build \
@@ -66,21 +48,25 @@ jobs:
             CODE_SIGN_IDENTITY=""
 
       - name: Package IPA for free sideloading
-        if: steps.version.outputs.exists == 'false'
         run: |
           mkdir -p ios/build/Payload
           cp -R ios/build/Build/Products/Release-iphoneos/LumenAI.app ios/build/Payload/
           cd ios/build
-          zip -qry "lumen-ai-ios-v${{ steps.version.outputs.version_name }}.ipa" Payload
+          zip -qry "lumen-ai-ios-v1.5.ipa" Payload
           rm -rf Payload
 
       - name: Publish iOS IPA Release
-        if: steps.version.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.version.outputs.tag }}" \
-            "ios/build/lumen-ai-ios-v${{ steps.version.outputs.version_name }}.ipa" \
-            --target "${{ github.sha }}" \
-            --title "Lumen AI iOS ${{ steps.version.outputs.version_name }}" \
-            --notes "Archivo .ipa sin firmar para iPhone/iPad (v${{ steps.version.outputs.version_name }}). Instálalo gratis con AltStore, SideStore o Sideloadly usando tu Apple ID."
+          VERSION_NAME=$(grep -m1 'MARKETING_VERSION:' ios/project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION_NAME}-ios"
+          IPA_PATH="ios/build/lumen-ai-ios-v${VERSION_NAME}.ipa"
+
+          # Clean up old tag/release if present to ensure clean upload
+          gh release delete "$TAG" --yes >/dev/null 2>&1 || true
+          git push origin --delete "$TAG" >/dev/null 2>&1 || true
+
+          gh release create "$TAG" "$IPA_PATH" \
+            --title "Lumen AI iOS ${VERSION_NAME}" \
+            --notes "Archivo .ipa sin firmar para iPhone/iPad (v${VERSION_NAME}). Instálalo gratis con AltStore, SideStore o Sideloadly usando tu Apple ID."
