@@ -43,6 +43,12 @@ jobs:
           cd ios
           xcodegen generate
 
+      - name: Resolve Swift Packages
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          cd ios
+          xcodebuild -resolvePackageDependencies -project LumenAI.xcodeproj -scheme LumenAI
+
       - name: Build and Archive unsigned iOS app
         if: steps.version.outputs.exists == 'false'
         run: |
@@ -58,7 +64,7 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_IDENTITY="-" \
             PROVISIONING_PROFILE_SPECIFIER=""
 
       - name: Package IPA for free sideloading
