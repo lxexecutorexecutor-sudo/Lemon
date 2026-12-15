@@ -76,7 +76,10 @@ fun ChatScreen(
     onAttachUri: (Uri, AttachmentKind?) -> Unit,
     onRemovePendingAttachment: (String) -> Unit,
     onAcceptFileAccess: () -> Unit,
-    onOpenAttachmentExternally: (ChatAttachment) -> Unit
+    onOpenAttachmentExternally: (ChatAttachment) -> Unit,
+    onToggleCodeExpanded: (String) -> Unit,
+    onOpenCodePreview: (CodePreviewRequest) -> Unit,
+    onDismissCodePreview: () -> Unit
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -85,7 +88,6 @@ fun ChatScreen(
     var showGgufSheet by rememberSaveable { mutableStateOf(false) }
     var showFileConsentDialog by rememberSaveable { mutableStateOf(false) }
     var viewingAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
-    var previewingCode by remember { mutableStateOf<CodePreviewRequest?>(null) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -110,10 +112,10 @@ fun ChatScreen(
             showGgufSheet ||
             showFileConsentDialog ||
             viewingAttachment != null ||
-            previewingCode != null
+            state.previewingCode != null
     ) {
         when {
-            previewingCode != null -> previewingCode = null
+            state.previewingCode != null -> onDismissCodePreview()
             viewingAttachment != null -> viewingAttachment = null
             showFileConsentDialog -> showFileConsentDialog = false
             showGgufSheet -> showGgufSheet = false
@@ -171,7 +173,7 @@ fun ChatScreen(
                         text = state.composerText,
                         pendingAttachments = state.pendingAttachments,
                         isGenerating = state.isGenerating,
-                        isChatUnlocked = state.isOfflineModelReady,
+                        isChatUnlocked = state.isChatUnlocked,
                         isDownloading = downloadingState != null,
                         downloadPercent = downloadingState?.percent ?: 0,
                         pausedPercent = pausedState?.percent,
@@ -198,6 +200,7 @@ fun ChatScreen(
                         } ?: state.curatedPresets.firstOrNull()
 
                         ChatEmptyState(
+                            accountName = state.account?.displayName,
                             engineState = state.ggufEngineState,
                             downloadState = state.ggufDownloadState,
                             hasInstalledModels = state.installedGgufModels.isNotEmpty(),
@@ -216,7 +219,11 @@ fun ChatScreen(
                         ChatMessageList(
                             messages = state.messages,
                             streamingMessageId = state.streamingMessageId,
+                            expandedCodeBlockKeys = state.expandedCodeBlockKeys,
+                            onToggleCodeExpanded = onToggleCodeExpanded,
                             onRegenerateLast = onRegenerateLast,
+                            onQuickFollowUp = { followUp -> onSendMessage(followUp) },
+                            onReusePrompt = { promptText -> onComposerChanged(promptText) },
                             onSendAsNotification = { content ->
                                 val snippet = content
                                     .replace("[Respuesta de muestra · Sin modelo GGUF activo]", "")
@@ -225,7 +232,7 @@ fun ChatScreen(
                                 onSendPushNotification("Mensaje guardado de Lumen AI", snippet)
                             },
                             onViewAttachment = { viewingAttachment = it },
-                            onPreviewCode = { previewingCode = it },
+                            onPreviewCode = onOpenCodePreview,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -277,10 +284,10 @@ fun ChatScreen(
         )
     }
 
-    previewingCode?.let { request ->
+    state.previewingCode?.let { request ->
         CodePreviewDialog(
             request = request,
-            onDismiss = { previewingCode = null }
+            onDismiss = onDismissCodePreview
         )
     }
 

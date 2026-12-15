@@ -205,8 +205,17 @@ class OfflineLlamaEngine(private val context: Context) {
             sb.append("\n<|im_end|>\n")
         }
 
+        val lowerPrompt = latestUserPrompt.lowercase()
+        val asksForCssOnly = (lowerPrompt.contains("css") || lowerPrompt.contains("estilo")) &&
+            !lowerPrompt.contains("html") &&
+            !lowerPrompt.contains("página web") &&
+            !lowerPrompt.contains("pagina web")
+
         sb.append("<|im_start|>user\n")
         sb.append(latestUserPrompt.trim())
+        if (asksForCssOnly) {
+            sb.append("\n\n[Nota: Entrega únicamente un bloque ```css puro, sin <!DOCTYPE html>, sin <html> y sin etiquetas <style>.]")
+        }
         sb.append("\n<|im_end|>\n<|im_start|>assistant\n")
         return sb.toString()
     }

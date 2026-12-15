@@ -51,14 +51,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LumenEmerald
+import com.example.ui.theme.LumenEmeraldDark
 import kotlinx.coroutines.delay
 
 @Composable
@@ -67,7 +73,9 @@ fun RichAssistantMessageBody(
     isStreaming: Boolean,
     onPreviewCode: (CodePreviewRequest) -> Unit,
     modifier: Modifier = Modifier,
-    messageId: String = ""
+    messageId: String = "",
+    expandedCodeBlockKeys: Set<String> = emptySet(),
+    onToggleCodeExpanded: (String) -> Unit = {}
 ) {
     val parsed = remember(rawContent, isStreaming) {
         RichMessageParser.parseAssistantContent(rawContent, isStreaming)
@@ -108,6 +116,7 @@ fun RichAssistantMessageBody(
         } else if (segments.isEmpty() && isStreaming && parsed.thinkingText.isNotBlank() && !parsed.isThinkingInProgress) {
             StreamingPulseRow(label = "Escribiendo respuesta…")
         } else {
+            var codeOrdinal = 0
             segments.forEachIndexed { index, segment ->
                 val isLast = index == segments.lastIndex
                 when (segment) {
@@ -121,11 +130,14 @@ fun RichAssistantMessageBody(
                     }
                     is MessageSegment.CodeBlock -> {
                         val lang = segment.language.lowercase()
-                        val blockKey = "${messageId}_code_$index"
+                        val currentOrdinal = codeOrdinal++
+                        val blockKey = "${messageId}_code_$currentOrdinal"
                         key(blockKey) {
                             CodeBlockCard(
                                 block = segment,
                                 blockKey = blockKey,
+                                isExpanded = blockKey in expandedCodeBlockKeys,
+                                onToggleExpand = { onToggleCodeExpanded(blockKey) },
                                 onPreview = {
                                     onPreviewCode(
                                         CodePreviewRequest(
@@ -148,32 +160,60 @@ fun RichAssistantMessageBody(
 
 @Composable
 private fun StreamingPulseRow(label: String) {
-    val infiniteTransition = rememberInfiniteTransition(label = "thinking_dot")
-    val alpha by infiniteTransition.animateFloat(
+    val infiniteTransition = rememberInfiniteTransition(label = "typing_wave")
+    val dot1 by infiniteTransition.animateFloat(
         initialValue = 0.25f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(550, easing = FastOutSlowInEasing),
+            animation = tween(600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "pulse_alpha"
+        label = "dot1"
     )
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.padding(top = 6.dp)
+    val dot2 by infiniteTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600, delayMillis = 160, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dot2"
+    )
+    val dot3 by infiniteTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600, delayMillis = 320, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dot3"
+    )
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.padding(top = 4.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(9.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = alpha))
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            listOf(dot1, dot2, dot3).forEach { alpha ->
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(LumenEmerald.copy(alpha = alpha))
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -240,44 +280,195 @@ private fun ThinkingDisclosureCard(
     }
 }
 
-@Composable
-private fun FormattedMarkdownText(text: String) {
-    val annotated = remember(text) { buildSimpleMarkdown(text) }
-    Text(
-        text = annotated,
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurface
-    )
+private sealed interface MarkdownBlock {
+    data class Heading(val level: Int, val text: String) : MarkdownBlock
+    data class Quote(val text: String) : MarkdownBlock
+    data object Divider : MarkdownBlock
+    data class Paragraph(val text: String) : MarkdownBlock
 }
 
-private fun buildSimpleMarkdown(input: String): AnnotatedString {
+@Composable
+private fun FormattedMarkdownText(text: String) {
+    val linkColor = LumenEmeraldDark
+    val blocks = remember(text) { parseMarkdownBlocks(text) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        blocks.forEach { block ->
+            when (block) {
+                is MarkdownBlock.Divider -> {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
+                is MarkdownBlock.Heading -> {
+                    val style = when (block.level) {
+                        1 -> MaterialTheme.typography.titleLarge
+                        2 -> MaterialTheme.typography.titleMedium
+                        else -> MaterialTheme.typography.titleSmall
+                    }.copy(fontWeight = FontWeight.SemiBold)
+                    val annotated = remember(block.text, linkColor) {
+                        buildInlineMarkdown(block.text, linkColor)
+                    }
+                    Text(
+                        text = annotated,
+                        style = style,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                is MarkdownBlock.Quote -> {
+                    val annotated = remember(block.text, linkColor) {
+                        buildInlineMarkdown(block.text, linkColor)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = LumenEmerald.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, LumenEmerald.copy(alpha = 0.20f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(18.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(LumenEmerald)
+                            )
+                            Text(
+                                text = annotated,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+                is MarkdownBlock.Paragraph -> {
+                    val annotated = remember(block.text, linkColor) {
+                        buildInlineMarkdown(block.text, linkColor)
+                    }
+                    Text(
+                        text = annotated,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun parseMarkdownBlocks(input: String): List<MarkdownBlock> {
+    val result = mutableListOf<MarkdownBlock>()
+    val paragraphLines = mutableListOf<String>()
+    val quoteLines = mutableListOf<String>()
+
+    fun flushParagraph() {
+        if (paragraphLines.isNotEmpty()) {
+            result.add(MarkdownBlock.Paragraph(paragraphLines.joinToString("\n")))
+            paragraphLines.clear()
+        }
+    }
+
+    fun flushQuote() {
+        if (quoteLines.isNotEmpty()) {
+            result.add(MarkdownBlock.Quote(quoteLines.joinToString("\n")))
+            quoteLines.clear()
+        }
+    }
+
+    for (rawLine in input.lines()) {
+        val trimmed = rawLine.trim()
+        when {
+            trimmed == "---" || trimmed == "***" -> {
+                flushQuote()
+                flushParagraph()
+                result.add(MarkdownBlock.Divider)
+            }
+            trimmed.startsWith("> ") || trimmed == ">" -> {
+                flushParagraph()
+                quoteLines.add(trimmed.removePrefix(">").trimStart())
+            }
+            trimmed.startsWith("### ") -> {
+                flushQuote()
+                flushParagraph()
+                result.add(MarkdownBlock.Heading(3, trimmed.removePrefix("### ").trim()))
+            }
+            trimmed.startsWith("## ") -> {
+                flushQuote()
+                flushParagraph()
+                result.add(MarkdownBlock.Heading(2, trimmed.removePrefix("## ").trim()))
+            }
+            trimmed.startsWith("# ") -> {
+                flushQuote()
+                flushParagraph()
+                result.add(MarkdownBlock.Heading(1, trimmed.removePrefix("# ").trim()))
+            }
+            else -> {
+                flushQuote()
+                val formattedLine = when {
+                    rawLine.startsWith("- ") -> "• ${rawLine.removePrefix("- ")}"
+                    rawLine.startsWith("* ") -> "• ${rawLine.removePrefix("* ")}"
+                    else -> rawLine
+                }
+                if (formattedLine.isBlank()) {
+                    flushParagraph()
+                } else {
+                    paragraphLines.add(formattedLine)
+                }
+            }
+        }
+    }
+    flushQuote()
+    flushParagraph()
+    return result
+}
+
+private fun buildInlineMarkdown(input: String, linkColor: Color): AnnotatedString {
     return buildAnnotatedString {
         val lines = input.lines()
-        lines.forEachIndexed { idx, rawLine ->
-            val line = when {
-                rawLine.startsWith("### ") -> rawLine.removePrefix("### ").trim()
-                rawLine.startsWith("## ") -> rawLine.removePrefix("## ").trim()
-                rawLine.startsWith("# ") -> rawLine.removePrefix("# ").trim()
-                rawLine.startsWith("- ") -> "• ${rawLine.removePrefix("- ")}"
-                rawLine.startsWith("* ") -> "• ${rawLine.removePrefix("* ")}"
-                else -> rawLine
-            }
-            val isHeading = rawLine.startsWith("#")
-            if (isHeading) {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                    appendInlineMarkdown(line)
-                }
-            } else {
-                appendInlineMarkdown(line)
-            }
+        lines.forEachIndexed { idx, line ->
+            appendInlineMarkdown(line, linkColor)
             if (idx < lines.lastIndex) append('\n')
         }
     }
 }
 
-private fun AnnotatedString.Builder.appendInlineMarkdown(line: String) {
+private fun AnnotatedString.Builder.appendInlineMarkdown(line: String, linkColor: Color) {
     var i = 0
     while (i < line.length) {
+        if (line[i] == '[') {
+            val closeBracket = line.indexOf(']', startIndex = i + 1)
+            if (closeBracket != -1 && closeBracket + 1 < line.length && line[closeBracket + 1] == '(') {
+                val closeParen = line.indexOf(')', startIndex = closeBracket + 2)
+                if (closeParen != -1) {
+                    val label = line.substring(i + 1, closeBracket)
+                    val url = line.substring(closeBracket + 2, closeParen).trim()
+                    if (url.startsWith("http://") || url.startsWith("https://")) {
+                        withLink(
+                            LinkAnnotation.Url(
+                                url = url,
+                                styles = TextLinkStyles(
+                                    style = SpanStyle(
+                                        color = linkColor,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textDecoration = TextDecoration.Underline
+                                    )
+                                )
+                            )
+                        ) {
+                            append(label)
+                        }
+                        i = closeParen + 1
+                        continue
+                    }
+                }
+            }
+        }
         if (i + 1 < line.length && line[i] == '*' && line[i + 1] == '*') {
             val end = line.indexOf("**", startIndex = i + 2)
             if (end != -1) {
@@ -288,13 +479,23 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(line: String) {
                 continue
             }
         }
+        if (line[i] == '_' && (i == 0 || line[i - 1].isWhitespace())) {
+            val end = line.indexOf('_', startIndex = i + 1)
+            if (end != -1 && end > i + 1) {
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    append(line.substring(i + 1, end))
+                }
+                i = end + 1
+                continue
+            }
+        }
         if (line[i] == '`') {
             val end = line.indexOf('`', startIndex = i + 1)
             if (end != -1) {
                 withStyle(
                     SpanStyle(
                         fontFamily = FontFamily.Monospace,
-                        background = Color(0xFFECEEF2),
+                        background = Color(0xFFEFF3F6),
                         fontSize = 13.sp
                     )
                 ) {
@@ -316,11 +517,14 @@ fun CodeBlockCard(
     block: MessageSegment.CodeBlock,
     onPreview: () -> Unit,
     modifier: Modifier = Modifier,
-    blockKey: String = ""
+    blockKey: String = "",
+    isExpanded: Boolean? = null,
+    onToggleExpand: (() -> Unit)? = null
 ) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable(blockKey) { mutableStateOf(false) }
+    var localExpanded by rememberSaveable(key = blockKey.ifBlank { null }) { mutableStateOf(false) }
+    val expanded = isExpanded ?: localExpanded
 
     LaunchedEffect(copied) {
         if (copied) {
@@ -512,7 +716,13 @@ fun CodeBlockCard(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { expanded = !expanded }
+                            .clickable {
+                                if (onToggleExpand != null) {
+                                    onToggleExpand()
+                                } else {
+                                    localExpanded = !localExpanded
+                                }
+                            }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("code_expand_toggle"),
                         verticalAlignment = Alignment.CenterVertically,

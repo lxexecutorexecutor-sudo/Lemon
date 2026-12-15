@@ -67,7 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.DeviceAccount
+import com.example.ui.components.AnimatedLumenLogo
 import com.example.ui.theme.LumenEmerald
+import com.example.ui.theme.LumenEmeraldSoft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -100,7 +102,7 @@ fun WelcomeScreen(
         }
         launch {
             haloAlpha.animateTo(0.32f, animationSpec = tween(380))
-            haloAlpha.animateTo(0.12f, animationSpec = tween(700))
+            haloAlpha.animateTo(0.14f, animationSpec = tween(700))
         }
         launch {
             haloExpand.animateTo(
@@ -140,7 +142,7 @@ fun WelcomeScreen(
                 Brush.verticalGradient(
                     colors = listOf(
                         MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        LumenEmeraldSoft.copy(alpha = 0.35f),
                         MaterialTheme.colorScheme.background
                     )
                 )
@@ -176,46 +178,38 @@ fun WelcomeScreen(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    LumenEmerald.copy(alpha = 0.25f),
+                                    LumenEmerald.copy(alpha = 0.24f),
+                                    LumenEmeraldSoft.copy(alpha = 0.16f),
                                     Color.Transparent
                                 )
                             ),
                             radius = centerRadius
                         )
                         drawCircle(
-                            color = Color(0xFF0D0D0D).copy(alpha = 0.16f),
+                            color = LumenEmerald.copy(alpha = 0.14f),
                             radius = centerRadius * 0.86f,
                             style = Stroke(width = 1.5.dp.toPx())
                         )
                         drawCircle(
-                            color = LumenEmerald.copy(alpha = 0.28f),
+                            color = LumenEmerald.copy(alpha = 0.30f),
                             radius = centerRadius * 0.70f,
                             style = Stroke(width = 1.dp.toPx())
                         )
                     }
 
-                    Surface(
+                    Box(
                         modifier = Modifier
-                            .size(116.dp)
                             .scale(logoScale.value * breatheScale)
-                            .alpha(logoAlpha.value),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shadowElevation = 10.dp
+                            .alpha(logoAlpha.value)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_welcome_emblem),
-                            contentDescription = stringResource(R.string.cd_welcome_emblem),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
+                        AnimatedLumenLogo(
+                            size = 118.dp,
+                            showBorder = true
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 AnimatedVisibility(
                     visible = showBrand,
@@ -228,7 +222,7 @@ fun WelcomeScreen(
                     )
                 ) {
                     Text(
-                        text = "Lemun AI",
+                        text = "Lumen AI",
                         style = MaterialTheme.typography.displaySmall.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.5).sp
@@ -249,7 +243,7 @@ fun WelcomeScreen(
                     )
                 ) {
                     Text(
-                        text = "Tu IA sin internet",
+                        text = "Tu IA inteligente lista con o sin internet",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Normal
                         ),

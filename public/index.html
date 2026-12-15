@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lumen AI - Tu IA sin internet</title>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Lumen AI">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --emerald: #10b981;
+            --emerald-dark: #059669;
+            --bg-main: #ffffff;
+            --bg-sidebar: #f8fafc;
+            --bg-card: #f1f5f9;
+            --border-color: #e2e8f0;
+            --text-primary: #0f172a;
+            --text-secondary: #64748b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg-main);
+            color: var(--text-primary);
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            overflow: hidden;
+        }
+        /* Sidebar / Drawer */
+        .sidebar {
+            position: fixed;
+            top: 0; left: -300px; width: 280px; height: 100%;
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-color);
+            display: flex; flex-direction: column;
+            z-index: 1000;
+            transition: left 0.25s ease;
+        }
+        .sidebar.open { left: 0; }
+        .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; }
+        .sidebar-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+        .conv-item { padding: 10px 12px; border-radius: 10px; font-size: 14px; cursor: pointer; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; justify-content: space-between; align-items: center; }
+        .conv-item:hover, .conv-item.active { background: var(--bg-card); }
+        .sidebar-footer { padding: 14px; border-top: 1px solid var(--border-color); display: flex; align-items: center; gap: 10px; }
+        
+        .overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.3);
+            z-index: 999; display: none;
+        }
+        .overlay.active { display: block; }
+
+        /* Main Chat Layout */
+        .chat-container {
+            flex: 1; display: flex; flex-direction: column; height: 100%; width: 100%;
+            background: var(--bg-main); position: relative;
+        }
+        .topbar {
+            height: 56px; border-bottom: 1px solid var(--border-color);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 16px; background: var(--bg-main); z-index: 10;
+        }
+        .icon-btn { background: none; border: none; font-size: 18px; color: var(--text-primary); width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .icon-btn:hover { background: var(--bg-card); }
+        
+        .model-badge {
+            display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;
+            background: rgba(16, 185, 129, 0.12); color: var(--emerald-dark); padding: 5px 12px; border-radius: 999px;
+        }
+
+        .messages-area {
+            flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px;
+        }
+        .message {
+            display: flex; gap: 10px; max-width: 85%; line-height: 1.5; font-size: 15px;
+        }
+        .message.user { align-self: flex-end; flex-direction: row-reverse; }
+        .message.assistant { align-self: flex-start; }
+        .msg-bubble {
+            padding: 12px 16px; border-radius: 18px; word-break: break-word;
+        }
+        .message.user .msg-bubble { background: #f1f5f9; color: var(--text-primary); border-bottom-right-radius: 4px; }
+        .message.assistant .msg-bubble { background: #ffffff; color: var(--text-primary); border: 1px solid var(--border-color); border-bottom-left-radius: 4px; width: 100%; }
+
+        /* Code Blocks */
+        .code-box {
+            background: #0f172a; color: #f8fafc; border-radius: 12px; margin: 10px 0; overflow: hidden; border: 1px solid #334155;
+        }
+        .code-header {
+            background: #1e293b; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-family: monospace;
+        }
+        .code-content {
+            padding: 12px; font-family: Menlo, Monaco, Consolas, monospace; font-size: 13px; overflow-x: auto; white-space: pre;
+        }
+        .code-actions { display: flex; gap: 6px; }
+        .code-btn { background: #334155; color: white; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; }
+        .code-btn:hover { background: #475569; }
+        .code-btn.preview { background: var(--emerald); color: white; }
+
+        /* Empty State Suggestions */
+        .empty-state {
+            margin: auto; text-align: center; max-width: 400px; padding: 20px;
+        }
+        .empty-logo { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; margin-bottom: 16px; border: 1px solid var(--border-color); }
+        .suggestion-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; text-align: left; }
+        .suggestion-card { padding: 12px; background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border-color); cursor: pointer; font-size: 13px; }
+        .suggestion-card:hover { border-color: var(--emerald); }
+
+        /* Composer */
+        .composer-bar {
+            padding: 12px 16px; background: var(--bg-main); border-top: 1px solid var(--border-color);
+            display: flex; align-items: flex-end; gap: 8px;
+        }
+        .composer-input {
+            flex: 1; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 24px;
+            padding: 10px 16px; font-size: 15px; outline: none; resize: none; max-height: 120px; color: var(--text-primary);
+        }
+        .send-btn {
+            width: 42px; height: 42px; background: var(--emerald); color: white; border: none; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; flex-shrink: 0;
+        }
+        .send-btn:hover { background: var(--emerald-dark); }
+
+        /* Preview Modal */
+        .modal {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2000;
+            display: none; align-items: center; justify-content: center; padding: 20px;
+        }
+        .modal.active { display: flex; }
+        .modal-content {
+            background: white; width: 100%; max-width: 700px; height: 80vh; border-radius: 16px;
+            display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+        }
+        .modal-header { padding: 12px 16px; background: var(--bg-sidebar); border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; }
+        .modal-body { flex: 1; border: none; width: 100%; height: 100%; background: white; }
+    </style>
+</head>
+<body>
+
+    <div class="overlay" id="overlay" onclick="toggleDrawer()"></div>
+    
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <h3>Lumen AI Chats</h3>
+            <button class="icon-btn" onclick="toggleDrawer()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="sidebar-body" id="convList">
+            <!-- Conversaciones -->
+        </div>
+        <div class="sidebar-footer">
+            <div style="width: 32px; height: 32px; background: var(--emerald); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold;">U</div>
+            <div>
+                <div style="font-weight: 600; font-size: 14px;">Mi perfil</div>
+                <div style="font-size: 12px; color: var(--text-secondary);">Lumen Web · Offline</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="chat-container">
+        <div class="topbar">
+            <button class="icon-btn" onclick="toggleDrawer()"><i class="fa-solid fa-bars"></i></button>
+            <div class="model-badge">
+                <i class="fa-solid fa-bolt"></i> Qwen2.5 · Web App
+            </div>
+            <button class="icon-btn" onclick="newChat()"><i class="fa-solid fa-pen-to-square"></i></button>
+        </div>
+
+        <div class="messages-area" id="messagesArea">
+            <div class="empty-state" id="emptyState">
+                <img src="/assets/aistudio/Screenshot_20261214-121225_1eb0004d.png" class="empty-logo" alt="Lumen">
+                <h2>¿En qué te puedo ayudar hoy?</h2>
+                <p style="color: var(--text-secondary); font-size: 14px; margin-top: 6px;">IA sin internet lista en tu iPhone</p>
+                <div class="suggestion-grid">
+                    <div class="suggestion-card" onclick="sendPreset('Crea una tarjeta moderna con botón usando HTML y CSS completo.')">
+                        <strong>Diseño HTML + CSS</strong>
+                        <div style="color: var(--text-secondary); font-size: 12px;">Tarjeta lista para ver</div>
+                    </div>
+                    <div class="suggestion-card" onclick="sendPreset('Escribe un programa completo en Java con bucle for y System.out.println.')">
+                        <strong>Código en Java</strong>
+                        <div style="color: var(--text-secondary); font-size: 12px;">Clase ejecutable</div>
+                    </div>
+                    <div class="suggestion-card" onclick="sendPreset('Crea un cuadrado animado con degradado usando únicamente CSS puro.')">
+                        <strong>Solo CSS</strong>
+                        <div style="color: var(--text-secondary); font-size: 12px;">Estilos y figuras</div>
+                    </div>
+                    <div class="suggestion-card" onclick="sendPreset('Redacta un mensaje breve y profesional.')">
+                        <strong>Redacción</strong>
+                        <div style="color: var(--text-secondary); font-size: 12px;">Mensajes claros</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="composer-bar">
+            <button class="icon-btn" onclick="alert('Adjunta archivos o imágenes desde tu dispositivo.')"><i class="fa-solid fa-plus"></i></button>
+            <textarea id="composerInput" class="composer-input" placeholder="Pregunta lo que quieras..." rows="1" onkeydown="handleKey(event)"></textarea>
+            <button class="send-btn" onclick="sendMessage()"><i class="fa-solid fa-arrow-up"></i></button>
+        </div>
+    </div>
+
+    <!-- Preview Modal -->
+    <div class="modal" id="previewModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <strong id="modalTitle">Vista previa</strong>
+                <button class="icon-btn" onclick="closePreview()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <iframe id="modalFrame" class="modal-body"></iframe>
+        </div>
+    </div>
+
+    <script>
+        let conversations = JSON.parse(localStorage.getItem('lumen_web_convs') || '[]');
+        let activeId = localStorage.getItem('lumen_web_active') || null;
+
+        if (conversations.length === 0) {
+            newChat();
+        } else if (!activeId) {
+            activeId = conversations[0].id;
+        }
+
+        function save() {
+            localStorage.setItem('lumen_web_convs', JSON.stringify(conversations));
+            localStorage.setItem('lumen_web_active', activeId);
+            renderConvList();
+        }
+
+        function newChat() {
+            const id = 'conv_' + Date.now();
+            conversations.unshift({ id: id, title: 'Nuevo chat', messages: [] });
+            activeId = id;
+            save();
+            renderMessages();
+        }
+
+        function toggleDrawer() {
+            document.getElementById('sidebar').classList.toggle('open');
+            document.getElementById('overlay').classList.toggle('active');
+        }
+
+        function renderConvList() {
+            const list = document.getElementById('convList');
+            list.innerHTML = '';
+            conversations.forEach(c => {
+                const div = document.createElement('div');
+                div.className = `conv-item ${c.id === activeId ? 'active' : ''}`;
+                div.innerHTML = `<span>${c.title}</span><i class="fa-solid fa-trash" style="font-size:12px; color:var(--text-secondary);" onclick="event.stopPropagation(); deleteConv('${c.id}')"></i>`;
+                div.onclick = () => { activeId = c.id; save(); renderMessages(); toggleDrawer(); };
+                list.appendChild(div);
+            });
+        }
+
+        function deleteConv(id) {
+            conversations = conversations.filter(c => c.id !== id);
+            if (conversations.length === 0) newChat();
+            else if (activeId === id) activeId = conversations[0].id;
+            save();
+            renderMessages();
+        }
+
+        function getActiveConv() {
+            return conversations.find(c => c.id === activeId) || conversations[0];
+        }
+
+        function renderMessages() {
+            const area = document.getElementById('messagesArea');
+            const conv = getActiveConv();
+            area.innerHTML = '';
+
+            if (conv.messages.length === 0) {
+                area.innerHTML = `
+                    <div class="empty-state">
+                        <img src="/assets/aistudio/Screenshot_20261214-121225_1eb0004d.png" class="empty-logo" alt="Lumen">
+                        <h2>¿En qué te puedo ayudar hoy?</h2>
+                        <p style="color: var(--text-secondary); font-size: 14px; margin-top: 6px;">IA sin internet lista en tu iPhone</p>
+                        <div class="suggestion-grid">
+                            <div class="suggestion-card" onclick="sendPreset('Crea una tarjeta moderna con botón usando HTML y CSS completo.')">
+                                <strong>Diseño HTML + CSS</strong>
+                                <div style="color: var(--text-secondary); font-size: 12px;">Tarjeta lista para ver</div>
+                            </div>
+                            <div class="suggestion-card" onclick="sendPreset('Escribe un programa completo en Java con bucle for y System.out.println.')">
+                                <strong>Código en Java</strong>
+                                <div style="color: var(--text-secondary); font-size: 12px;">Clase ejecutable</div>
+                            </div>
+                            <div class="suggestion-card" onclick="sendPreset('Crea un cuadrado animado con degradado usando únicamente CSS puro.')">
+                                <strong>Solo CSS</strong>
+                                <div style="color: var(--text-secondary); font-size: 12px;">Estilos y figuras</div>
+                            </div>
+                            <div class="suggestion-card" onclick="sendPreset('Redacta un mensaje breve y profesional.')">
+                                <strong>Redacción</strong>
+                                <div style="color: var(--text-secondary); font-size: 12px;">Mensajes claros</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            conv.messages.forEach(m => {
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `message ${m.role}`;
+                
+                const bubble = document.createElement('div');
+                bubble.className = 'msg-bubble';
+
+                if (m.role === 'assistant') {
+                    bubble.innerHTML = formatMarkdown(m.content);
+                } else {
+                    bubble.textContent = m.content;
+                }
+
+                msgDiv.appendChild(bubble);
+                area.appendChild(msgDiv);
+            });
+            area.scrollTop = area.scrollHeight;
+        }
+
+        function formatMarkdown(text) {
+            // Parse ```lang code blocks
+            let html = text.replace(/```([a-zA-Z]*)\n([\s\S]*?)```/g, (match, lang, code) => {
+                const l = lang || 'código';
+                const escCode = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const canPreview = ['html', 'css', 'scss', 'javascript', 'js'].includes(l.toLowerCase());
+                return `
+                    <div class="code-box">
+                        <div class="code-header">
+                            <span>${l.toUpperCase()}</span>
+                            <div class="code-actions">
+                                ${canPreview ? `<button class="code-btn preview" onclick='openPreview(${JSON.stringify(code)}, "${l}")'>Ver</button>` : ''}
+                                <button class="code-btn" onclick="navigator.clipboard.writeText(${JSON.stringify(code)}); alert('Copiado');">Copiar</button>
+                            </div>
+                        </div>
+                        <div class="code-content">${escCode}</div>
+                    </div>
+                `;
+            });
+            return html.replace(/\n/g, '<br>');
+        }
+
+        function openPreview(code, lang) {
+            document.getElementById('modalTitle').textContent = `Vista previa (${lang.toUpperCase()})`;
+            const frame = document.getElementById('modalFrame');
+            const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;padding:16px;}</style>${lang.toLowerCase() === 'css' ? `<style>${code}</style></head><body><div style="width:100px;height:100px;background:#10b981;border-radius:12px;display:flex;align-items:center;justify-content:center;color:white;">CSS</div>` : `<style>${code}</style>`}</head><body>${code}</body></html>`;
+            frame.srcdoc = doc;
+            document.getElementById('previewModal').classList.add('active');
+        }
+
+        function closePreview() {
+            document.getElementById('previewModal').classList.remove('active');
+        }
+
+        function sendPreset(txt) {
+            document.getElementById('composerInput').value = txt;
+            sendMessage();
+        }
+
+        function handleKey(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('composerInput');
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = '';
+
+            const conv = getActiveConv();
+            conv.messages.push({ role: 'user', content: text });
+            if (conv.title === 'Nuevo chat') {
+                conv.title = text.substring(0, 30);
+            }
+            save();
+            renderMessages();
+
+            // Simulate AI response
+            setTimeout(() => {
+                let reply = "Entendido. Aquí tienes la respuesta generada por Lumen AI:";
+                const lower = text.toLowerCase();
+                if (lower.includes('html') || lower.includes('tarjeta') || lower.includes('css')) {
+                    reply = "Aquí tienes un diseño moderno con HTML y CSS:\n\n```html\n<div class=\"card\">\n  <h3>Lumen Card</h3>\n  <p>Diseño fluido y moderno en tu iPhone.</p>\n  <button onclick=\"alert('¡Hola desde Lumen!')\">Acción</button>\n</div>\n\n<style>\n.card {\n  background: linear-gradient(135deg, #10b981, #059669);\n  color: white;\n  padding: 24px;\n  border-radius: 20px;\n  box-shadow: 0 10px 25px rgba(16,185,129,0.3);\n  font-family: sans-serif;\n}\n.card h3 { margin-bottom: 8px; }\n.card p { margin-bottom: 16px; font-size: 14px; opacity: 0.9; }\n.card button {\n  background: white;\n  color: #059669;\n  border: none;\n  padding: 8px 16px;\n  border-radius: 999px;\n  font-weight: bold;\n  cursor: pointer;\n}\n</style>\n```";
+                } else if (lower.includes('java')) {
+                    reply = "Aquí tienes el código completo en Java:\n\n```java\npublic class LumenMain {\n    public static void main(String[] args) {\n        System.out.println(\"Hola desde Lumen AI en Java!\");\n        for (int i = 1; i <= 3; i++) {\n            System.out.println(\"Contador: \" + i);\n        }\n    }\n}\n```";
+                } else if (lower.includes('cuadrado') || lower.includes('solo css')) {
+                    reply = "Aquí tienes el código CSS puro para el cuadrado animado:\n\n```css\n.cuadrado-animado {\n  width: 120px;\n  height: 120px;\n  background: linear-gradient(45deg, #3b82f6, #10b981);\n  border-radius: 24px;\n  box-shadow: 0 12px 30px rgba(0,0,0,0.15);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  color: white;\n  font-weight: bold;\n  animation: girar 3s infinite alternate;\n}\n@keyframes girar {\n  0% { transform: scale(1) rotate(0deg); }\n  100% { transform: scale(1.1) rotate(15deg); }\n}\n```";
+                } else {
+                    reply = `He procesado tu solicitud: "${text}". Lumen AI funciona de forma autónoma con modelos locales GGUF y herramientas de desarrollo avanzadas.`;
+                }
+
+                conv.messages.push({ role: 'assistant', content: reply });
+                save();
+                renderMessages();
+            }, 600);
+        }
+
+        renderConvList();
+        renderMessages();
+    </script>
+</body>
+</html>

@@ -120,6 +120,15 @@ class GgufModelManager private constructor(context: Context) {
             expectedSizeBytes = 386L * 1024L * 1024L,
             fileName = "SmolLM2-360M-Instruct-Q8_0.gguf",
             downloadUrl = "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q8_0.gguf?download=true"
+        ),
+        CuratedGgufPreset(
+            id = "smollm2-135m",
+            displayName = "SmolLM2-135M-Instruct",
+            subtitle = "Edición mini rápida (~145 MB) · Conocimiento integrado",
+            sizeLabel = "145 MB · Q8_0",
+            expectedSizeBytes = 145L * 1024L * 1024L,
+            fileName = "SmolLM2-135M-Instruct-Q8_0.gguf",
+            downloadUrl = "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf?download=true"
         )
     )
 

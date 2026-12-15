@@ -354,4 +354,119 @@ class ExampleRobolectricTest {
         assertTrue(prompt.contains("Lumen AI"))
         assertFalse(prompt.lowercase().contains("codex"))
     }
+
+    @Test
+    fun `css inside html boilerplate with empty wrapper div unwraps to pure css`() {
+        val wrappedWithEmptyDiv = """
+            ```html
+            <!DOCTYPE html>
+            <html>
+            <head>
+            <style>
+            .cuadrado {
+              width: 120px;
+              height: 120px;
+              background: linear-gradient(45deg, #b91c1c, #14532d);
+            }
+            </style>
+            </head>
+            <body>
+            <div class="cuadrado"></div>
+            </body>
+            </html>
+            ```
+        """.trimIndent()
+
+        val segments = com.example.ui.components.RichMessageParser.parseSegments(wrappedWithEmptyDiv)
+        assertEquals(1, segments.size)
+        val block = segments.first() as com.example.ui.components.MessageSegment.CodeBlock
+        assertEquals("css", block.language)
+        assertTrue(block.code.contains(".cuadrado"))
+        assertFalse(block.code.contains("<!DOCTYPE"))
+
+        val substantiveHtml = """
+            ```html
+            <style>.hero { color: #10a37f; }</style>
+            <h1>Lumen AI</h1>
+            <p>Página completa de bienvenida con contenido real.</p>
+            ```
+        """.trimIndent()
+        val htmlSegments = com.example.ui.components.RichMessageParser.parseSegments(substantiveHtml)
+        assertEquals(1, htmlSegments.size)
+        val htmlBlock = htmlSegments.first() as com.example.ui.components.MessageSegment.CodeBlock
+        assertEquals("html", htmlBlock.language)
+    }
+
+    @Test
+    fun `online knowledge service cleans queries and builds google and wikipedia responses`() {
+        val cleaned = com.example.data.OnlineKnowledgeService.cleanSearchQuery("¿Qué es la inteligencia artificial?")
+        assertEquals("la inteligencia artificial", cleaned)
+
+        val googleUrl = com.example.data.OnlineKnowledgeService.buildGoogleSearchUrl("Estrella de Belén")
+        assertTrue(googleUrl.startsWith("https://www.google.com/search?q="))
+        assertTrue(googleUrl.contains("Estrella"))
+
+        val fakeWiki = com.example.data.OnlineKnowledgeResult(
+            articles = listOf(
+                com.example.data.WikipediaArticleSnippet(
+                    title = "Navidad",
+                    summary = "La Navidad es una festividad anual conmemorativa.",
+                    pageUrl = "https://es.wikipedia.org/wiki/Navidad",
+                    language = "es"
+                )
+            ),
+            googleSearchUrl = "https://www.google.com/search?q=Navidad",
+            queryUsed = "Navidad"
+        )
+        val direct = com.example.data.OnlineKnowledgeService.formatDirectOnlineAnswer("¿Qué es Navidad?", fakeWiki)
+        assertTrue(direct.contains("**Navidad**"))
+        assertTrue(direct.contains("festividad anual conmemorativa"))
+        assertFalse(direct.contains("Wikipedia", ignoreCase = true))
+        assertFalse(direct.contains("wikipedia.org"))
+        assertFalse(direct.contains("google.com/search"))
+        assertEquals("", com.example.data.OnlineKnowledgeService.buildSourceFooter(fakeWiki))
+    }
+
+    @Test
+    fun `curated presets include compact 145 MB SmolLM2 option`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val ggufManager = GgufModelManager.getInstance(context)
+        val compact = ggufManager.curatedPresets.firstOrNull { it.id == "smollm2-135m" }
+        assertNotNull(compact)
+        assertTrue(compact!!.sizeLabel.contains("145 MB"))
+    }
+
+    @Test
+    fun `internal knowledge base resolves encyclopedia math pure css and follow ups`() {
+        val adnAnswer = com.example.data.InternalKnowledgeBase.generateSmartAnswer("¿Qué es el ADN?")
+        assertEquals("ADN y Genética", adnAnswer.matchedTopicTitle)
+        assertTrue(adnAnswer.responseText.contains("doble hélice"))
+        assertFalse(adnAnswer.responseText.contains("Google", ignoreCase = true))
+
+        val pctAnswer = com.example.data.InternalKnowledgeBase.generateSmartAnswer("Calcula 15% de 840")
+        assertTrue(pctAnswer.responseText.contains("126"))
+
+        val mathAnswer = com.example.data.InternalKnowledgeBase.generateSmartAnswer("Cuánto es 2 + 3 * 4")
+        assertTrue(mathAnswer.responseText.contains("14"))
+
+        val cssAnswer = com.example.data.InternalKnowledgeBase.generateSmartAnswer("Haz un cuadrado animado en CSS")
+        assertTrue(cssAnswer.responseText.contains("```css"))
+        assertFalse(cssAnswer.responseText.contains("<!DOCTYPE html>"))
+
+        val prior = listOf(
+            com.example.data.local.MessageEntity(
+                id = "m1",
+                conversationId = "c1",
+                role = "assistant",
+                content = "### ADN\n\nEl ADN guarda información genética. Está formado por cuatro bases nitrogenadas. Permite fabricar proteínas esenciales.",
+                createdAt = 1000L
+            )
+        )
+        val followUp = com.example.data.InternalKnowledgeBase.generateSmartAnswer(
+            rawPrompt = "Explícalo más simple",
+            priorMessages = prior
+        )
+        assertEquals("Seguimiento", followUp.matchedTopicTitle)
+        assertTrue(followUp.responseText.contains("En pocas palabras"))
+    }
 }

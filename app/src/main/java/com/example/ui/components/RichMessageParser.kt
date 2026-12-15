@@ -154,17 +154,38 @@ object RichMessageParser {
         if (styleMatches.isEmpty()) return language to code
 
         val withoutStyles = code
+            .replace(Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL), "")
             .replace(Regex("""<!DOCTYPE[^>]*>""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""<style[^>]*>.*?</style>""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), "")
-            .replace(Regex("""</?(?:html|head|meta|title|body)[^>]*>""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""</?(?:html|head|meta|title|body|link)[^>]*>""", RegexOption.IGNORE_CASE), "")
             .trim()
 
-        return if (withoutStyles.isEmpty()) {
-            val pureCss = styleMatches.joinToString("\n\n") { it.groupValues[1].trim() }.trim()
-            "css" to pureCss
-        } else {
-            language to code
+        val pureCss = styleMatches.joinToString("\n\n") { it.groupValues[1].trim() }.trim()
+        if (pureCss.isEmpty()) return language to code
+
+        if (withoutStyles.isEmpty()) {
+            return "css" to pureCss
         }
+
+        // Small local LLMs often emit <!DOCTYPE html><style>...</style><body><div class="cuadrado"></div></body>
+        // even when the user asked strictly for CSS. Unwrap into pure CSS when the remaining markup
+        // is only trivial empty/label wrapper elements.
+        val hasSubstantiveMarkup = Regex(
+            """<(script|svg|h1|h2|h3|h4|h5|h6|p|ul|ol|li|table|form|nav|header|footer|section|article|main|img|a|input|textarea|select|video|canvas)\b""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(withoutStyles)
+
+        if (!hasSubstantiveMarkup) {
+            val openTagsCount = Regex("""<[a-zA-Z][^/>]*>""").findAll(withoutStyles).count()
+            val plainText = withoutStyles.replace(Regex("""<[^>]+>"""), " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+            if (openTagsCount <= 3 && plainText.length <= 24) {
+                return "css" to pureCss
+            }
+        }
+
+        return language to code
     }
 
     fun resolveLanguage(explicitLang: String, code: String): String {

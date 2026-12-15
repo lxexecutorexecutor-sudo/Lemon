@@ -71,6 +71,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -81,17 +82,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -113,10 +119,11 @@ import com.example.ui.theme.LumenEmeraldDark
 import com.example.ui.theme.LumenEmeraldSoft
 import com.example.ui.theme.LumenError
 import com.example.ui.theme.LumenErrorSoft
-import com.example.ui.theme.LumenInkPrimary
 import com.example.update.AppUpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -137,7 +144,7 @@ fun LumenTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -155,7 +162,8 @@ fun LumenTopBar(
 
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.background,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .clickable(onClick = onModeBadgeClick)
@@ -166,48 +174,45 @@ fun LumenTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "Modelos",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                    AnimatedLumenLogo(
+                        size = 18.dp,
+                        showBorder = false
                     )
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = "Lumen AI",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
                     )
                     val isReady = engineState is GgufEngineState.Ready
                     val isDownloading = downloadState is GgufDownloadState.Downloading
                     val badgeBg = when {
-                        isReady -> LumenEmeraldSoft
-                        isDownloading -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                        else -> MaterialTheme.colorScheme.surfaceVariant
+                        isReady || !isDownloading -> LumenEmeraldSoft
+                        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                     }
                     val badgeFg = when {
-                        isReady -> LumenEmeraldDark
-                        isDownloading -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        isReady || !isDownloading -> LumenEmeraldDark
+                        else -> MaterialTheme.colorScheme.primary
                     }
                     val badgeLabel = when {
                         downloadState is GgufDownloadState.Downloading -> "${downloadState.percent}%"
                         downloadState is GgufDownloadState.Paused -> "${downloadState.percent}% pausado"
                         engineState is GgufEngineState.Ready -> {
-                            if (engineState.model.fileName.contains("qwen2.5-0.5b", ignoreCase = true)) {
-                                "Qwen2.5-0.5B"
-                            } else {
-                                "Offline"
+                            when {
+                                engineState.model.fileName.contains("qwen2.5-0.5b", ignoreCase = true) -> "Qwen2.5"
+                                engineState.model.fileName.contains("135m", ignoreCase = true) -> "145 MB"
+                                else -> "Offline"
                             }
                         }
                         engineState is GgufEngineState.Loading -> "Cargando…"
-                        else -> "Qwen2.5-0.5B · 491 MB"
+                        else -> "Integrada"
                     }
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = badgeBg,
                         border = BorderStroke(
                             1.dp,
-                            if (isReady) LumenEmerald.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+                            LumenEmerald.copy(alpha = 0.35f)
                         )
                     ) {
                         Text(
@@ -216,9 +221,15 @@ fun LumenTopBar(
                             color = badgeFg,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
             }
 
@@ -270,6 +281,7 @@ private fun ChatGptTwoLineMenuIcon(
 }
 
 private data class PromptSuggestion(
+    val category: String,
     val title: String,
     val subtitle: String,
     val fullPrompt: String
@@ -277,30 +289,35 @@ private data class PromptSuggestion(
 
 private val defaultSuggestions = listOf(
     PromptSuggestion(
-        title = "Diseño HTML + CSS",
-        subtitle = "Tarjeta moderna lista para ver",
-        fullPrompt = "Crea una tarjeta moderna con botón usando HTML y CSS completo."
+        category = "Conocimiento",
+        title = "Inteligencia Artificial",
+        subtitle = "Cómo funcionan los modelos",
+        fullPrompt = "¿Qué es la inteligencia artificial y cómo funcionan los modelos de lenguaje?"
     ),
     PromptSuggestion(
-        title = "Código en Java",
-        subtitle = "Clase ejecutable con consola",
+        category = "CSS Puro",
+        title = "Cuadrado animado",
+        subtitle = "Degradado y vista previa",
+        fullPrompt = "Crea un cuadrado animado con degradado esmeralda usando solo CSS puro."
+    ),
+    PromptSuggestion(
+        category = "Java",
+        title = "Programa en Java",
+        subtitle = "Bucle y consola ejecutable",
         fullPrompt = "Escribe un programa completo en Java con un bucle for y salida System.out.println."
     ),
     PromptSuggestion(
-        title = "IA sin internet",
-        subtitle = "Qué puedes hacer con Lumen AI",
-        fullPrompt = "Explícame brevemente cómo puedes ayudarme sin conexión a internet."
-    ),
-    PromptSuggestion(
-        title = "Redacta un texto",
-        subtitle = "Mensajes claros y directos",
-        fullPrompt = "Ayúdame a redactar un mensaje breve y profesional."
+        category = "Ciencia",
+        title = "Agujeros negros",
+        subtitle = "Cómo nacen y qué los define",
+        fullPrompt = "Explícame qué son los agujeros negros y cómo se forman."
     )
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatEmptyState(
+    accountName: String?,
     engineState: GgufEngineState,
     downloadState: GgufDownloadState,
     hasInstalledModels: Boolean,
@@ -317,13 +334,22 @@ fun ChatEmptyState(
     val infiniteTransition = rememberInfiniteTransition(label = "empty_emblem")
     val pulse by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.06f,
+        targetValue = 1.045f,
         animationSpec = infiniteRepeatable(
             animation = tween(2600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse"
     )
+
+    val personalGreeting = remember(accountName) {
+        val clean = accountName?.trim().orEmpty()
+        if (clean.isNotEmpty() && !clean.equals("Mi perfil", ignoreCase = true)) {
+            "Hola, $clean · ¿Qué exploramos?"
+        } else {
+            "¿En qué te puedo ayudar?"
+        }
+    }
 
     Box(
         modifier = modifier
@@ -346,70 +372,61 @@ fun ChatEmptyState(
                 )
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .scale(pulse),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        shadowElevation = 1.dp
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_welcome_emblem),
-                            contentDescription = stringResource(R.string.cd_welcome_emblem),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    }
+                    AnimatedLumenLogo(
+                        size = 70.dp,
+                        modifier = Modifier.scale(pulse)
+                    )
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = if (engineState is GgufEngineState.Ready) {
-                            stringResource(R.string.chat_empty_title)
-                        } else {
-                            "Descarga el modelo para chatear"
-                        },
+                        text = personalGreeting,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    if (engineState is GgufEngineState.Ready) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = LumenEmeraldSoft,
-                            border = BorderStroke(1.dp, LumenEmerald.copy(alpha = 0.28f)),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable(onClick = onOpenGgufSheet)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = LumenEmeraldSoft,
+                        border = BorderStroke(1.dp, LumenEmerald.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenGgufSheet)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.WifiOff,
-                                    contentDescription = null,
-                                    tint = LumenEmeraldDark,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "IA sin internet activa · ${engineState.model.fileName}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = LumenEmeraldDark,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Icon(
+                                imageVector = AppIcons.AutoAwesome,
+                                contentDescription = null,
+                                tint = LumenEmeraldDark,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = when {
+                                    engineState is GgufEngineState.Ready -> "Modelo local activo · ${engineState.model.fileName}"
+                                    hasInstalledModels -> "IA integrada activa · Modelo listo para activar"
+                                    else -> "IA integrada activa · Lista para conversar"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LumenEmeraldDark,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    } else {
+                    }
+
+                    if (downloadState is GgufDownloadState.Downloading ||
+                        downloadState is GgufDownloadState.Paused ||
+                        downloadState is GgufDownloadState.Error ||
+                        engineState is GgufEngineState.Loading
+                    ) {
+                        Spacer(modifier = Modifier.height(12.dp))
                         ModelSetupGateCard(
                             engineState = engineState,
                             downloadState = downloadState,
@@ -423,53 +440,58 @@ fun ChatEmptyState(
                 }
             }
 
-            if (engineState is GgufEngineState.Ready) {
-                Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-                AnimatedVisibility(
-                    visible = visible,
-                    enter = fadeIn(tween(460, delayMillis = 80)) + slideInVertically(
-                        initialOffsetY = { 30 },
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(tween(460, delayMillis = 80)) + slideInVertically(
+                    initialOffsetY = { 30 },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
                     )
+                )
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    maxItemsInEachRow = 2
                 ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        maxItemsInEachRow = 2
-                    ) {
-                        defaultSuggestions.forEach { suggestion ->
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .widthIn(min = 148.dp, max = 250.dp)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable { onSuggestionClick(suggestion.fullPrompt) }
+                    defaultSuggestions.forEach { suggestion ->
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .widthIn(min = 148.dp, max = 250.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { onSuggestionClick(suggestion.fullPrompt) }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                                ) {
-                                    Text(
-                                        text = suggestion.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = suggestion.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = suggestion.category.uppercase(Locale.getDefault()),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LumenEmeraldDark,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = suggestion.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = suggestion.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -490,7 +512,7 @@ private fun ModelSetupGateCard(
     onOpenGgufSheet: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
@@ -498,8 +520,8 @@ private fun ModelSetupGateCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when {
                 downloadState is GgufDownloadState.Downloading -> {
@@ -840,7 +862,7 @@ private fun ModelSetupGateCard(
                             .align(Alignment.CenterHorizontally)
                             .testTag("empty_open_models_button")
                     ) {
-                        Text("Ver todos los modelos")
+                        Text("Ver todos los modelos (incluye 145 MB)")
                     }
                 }
             }
@@ -862,7 +884,11 @@ private fun formatMegabytes(bytes: Long): String {
 fun ChatMessageList(
     messages: List<MessageEntity>,
     streamingMessageId: String?,
+    expandedCodeBlockKeys: Set<String>,
+    onToggleCodeExpanded: (String) -> Unit,
     onRegenerateLast: () -> Unit,
+    onQuickFollowUp: (String) -> Unit,
+    onReusePrompt: (String) -> Unit,
     onSendAsNotification: (String) -> Unit,
     onViewAttachment: (ChatAttachment) -> Unit,
     onPreviewCode: (CodePreviewRequest) -> Unit,
@@ -873,6 +899,23 @@ fun ChatMessageList(
     var autoFollowBottom by remember { mutableStateOf(true) }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
     var previousMessageCount by remember { mutableIntStateOf(messages.size) }
+    val latestMessages = rememberUpdatedState(messages)
+
+    // Immediately stop auto-follow on ANY manual user drag upward, and never fight the user's finger
+    val nestedScrollConnection = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    if (available.y > 0.5f) {
+                        autoFollowBottom = false
+                    } else if (available.y < -0.5f && !listState.canScrollForward) {
+                        autoFollowBottom = true
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     // Pause auto-follow immediately whenever the user starts dragging manually
     LaunchedEffect(listState) {
@@ -897,34 +940,45 @@ fun ChatMessageList(
             }
     }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length) {
-        if (messages.isEmpty()) return@LaunchedEffect
-        val lastMsg = messages.lastOrNull()
-        val userJustSent = messages.size > previousMessageCount && lastMsg?.role == "user"
-        previousMessageCount = messages.size
-        if (userJustSent) {
-            autoFollowBottom = true
-        }
-        if (autoFollowBottom && !listState.isScrollInProgress) {
-            isProgrammaticScroll = true
-            try {
-                // Target the trailing Spacer item (index = messages.size) so we anchor at the true bottom
-                listState.scrollToItem(index = messages.size, scrollOffset = 0)
-            } finally {
-                isProgrammaticScroll = false
+    // Single non-restarting collector for streaming auto-follow: avoids cancelling coroutines on every token
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val current = latestMessages.value
+            Triple(current.size, current.lastOrNull()?.content?.length ?: 0, autoFollowBottom)
+        }.collect { (size, _, shouldFollow) ->
+            if (size == 0) return@collect
+            val current = latestMessages.value
+            val lastMsg = current.lastOrNull()
+            val userJustSent = size > previousMessageCount && lastMsg?.role == "user"
+            previousMessageCount = size
+            if (userJustSent) {
+                autoFollowBottom = true
+            }
+            if (autoFollowBottom && shouldFollow && !listState.isScrollInProgress) {
+                isProgrammaticScroll = true
+                try {
+                    listState.scrollToItem(index = size, scrollOffset = 0)
+                } finally {
+                    isProgrammaticScroll = false
+                }
             }
         }
+    }
+
+    val lastAssistantId = remember(messages) {
+        messages.lastOrNull { it.role == "assistant" }?.id
     }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
                 .align(Alignment.Center)
+                .nestedScroll(nestedScrollConnection)
         ) {
             items(
                 items = messages,
@@ -933,23 +987,27 @@ fun ChatMessageList(
                 if (message.role == "user") {
                     UserMessageBubble(
                         message = message,
-                        onViewAttachment = onViewAttachment
+                        onViewAttachment = onViewAttachment,
+                        onReusePrompt = onReusePrompt
                     )
                 } else {
                     val isStreaming = message.id == streamingMessageId
-                    val isLastAssistant = message.id == messages.lastOrNull { it.role == "assistant" }?.id
+                    val isLastAssistant = message.id == lastAssistantId
                     AssistantMessageRow(
                         message = message,
                         isStreaming = isStreaming,
-                        showRegenerate = isLastAssistant && !isStreaming,
+                        isLastAssistant = isLastAssistant,
+                        expandedCodeBlockKeys = expandedCodeBlockKeys,
+                        onToggleCodeExpanded = onToggleCodeExpanded,
                         onRegenerate = onRegenerateLast,
+                        onQuickFollowUp = onQuickFollowUp,
                         onNotify = { onSendAsNotification(message.content) },
                         onPreviewCode = onPreviewCode
                     )
                 }
             }
             item(key = "bottom_anchor_spacer") {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
         }
 
@@ -964,8 +1022,8 @@ fun ChatMessageList(
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, LumenEmerald.copy(alpha = 0.45f)),
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .clickable {
@@ -989,7 +1047,7 @@ fun ChatMessageList(
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Ir al final",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = LumenEmeraldDark,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
@@ -1003,16 +1061,33 @@ fun ChatMessageList(
     }
 }
 
+private fun formatMessageTime(timestampMillis: Long): String {
+    return runCatching {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestampMillis))
+    }.getOrDefault("")
+}
+
 @Composable
 private fun UserMessageBubble(
     message: MessageEntity,
-    onViewAttachment: (ChatAttachment) -> Unit
+    onViewAttachment: (ChatAttachment) -> Unit,
+    onReusePrompt: (String) -> Unit
 ) {
     var visible by remember { mutableStateOf(false) }
+    var showTools by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
     LaunchedEffect(Unit) { visible = true }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600L)
+            copied = false
+        }
+    }
     val attachments = remember(message.attachmentsJson) {
         AttachmentHelper.decodeList(message.attachmentsJson)
     }
+    val timeLabel = remember(message.createdAt) { formatMessageTime(message.createdAt) }
 
     AnimatedVisibility(
         visible = visible,
@@ -1024,17 +1099,21 @@ private fun UserMessageBubble(
             )
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
+            horizontalAlignment = Alignment.End
         ) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.widthIn(max = 310.dp)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
+                    .clickable { showTools = !showTools }
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (attachments.isNotEmpty()) {
@@ -1050,23 +1129,62 @@ private fun UserMessageBubble(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                    if (timeLabel.isNotBlank()) {
+                        Text(
+                            text = timeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.align(Alignment.End)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = showTools && message.content.isNotBlank()) {
+                Row(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompactPillAction(
+                        icon = if (copied) Icons.Outlined.Check else AppIcons.ContentCopy,
+                        label = if (copied) "Copiado" else "Copiar",
+                        tint = if (copied) LumenEmeraldDark else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = {
+                            clipboard.setText(AnnotatedString(message.content))
+                            copied = true
+                        }
+                    )
+                    CompactPillAction(
+                        icon = AppIcons.EditNote,
+                        label = "Editar",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = {
+                            onReusePrompt(message.content)
+                            showTools = false
+                        }
+                    )
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AssistantMessageRow(
     message: MessageEntity,
     isStreaming: Boolean,
-    showRegenerate: Boolean,
+    isLastAssistant: Boolean,
+    expandedCodeBlockKeys: Set<String>,
+    onToggleCodeExpanded: (String) -> Unit,
     onRegenerate: () -> Unit,
+    onQuickFollowUp: (String) -> Unit,
     onNotify: () -> Unit,
     onPreviewCode: (CodePreviewRequest) -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    val timeLabel = remember(message.createdAt) { formatMessageTime(message.createdAt) }
 
     LaunchedEffect(copied) {
         if (copied) {
@@ -1075,54 +1193,67 @@ private fun AssistantMessageRow(
         }
     }
 
+    val followUpSuggestions = remember(message.content, isLastAssistant, isStreaming) {
+        if (!isLastAssistant || isStreaming || message.content.isBlank()) {
+            emptyList()
+        } else if (message.content.contains("```")) {
+            listOf("Explicar paso a paso", "Dame un ejemplo", "Más simple")
+        } else {
+            listOf("Explícalo más simple", "Dame un ejemplo", "Profundiza más")
+        }
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
     ) {
-        Surface(
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(28.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_welcome_emblem),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-            )
-        }
+        AnimatedLumenLogo(
+            size = 32.dp,
+            modifier = Modifier.padding(top = 2.dp)
+        )
 
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(bottom = 4.dp)
+            ) {
+                Text(
+                    text = "Lumen AI",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (timeLabel.isNotBlank() && !isStreaming) {
+                    Text(
+                        text = "· $timeLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             RichAssistantMessageBody(
                 rawContent = message.content,
                 isStreaming = isStreaming,
                 onPreviewCode = onPreviewCode,
-                messageId = message.id
+                messageId = message.id,
+                expandedCodeBlockKeys = expandedCodeBlockKeys,
+                onToggleCodeExpanded = onToggleCodeExpanded
             )
 
-            if (message.isSampleNotice && !isStreaming && message.content.isNotBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Respuesta de muestra: descarga o activa un modelo .gguf para respuestas reales sin internet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
             if (!isStreaming && message.content.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    IconButton(
+                    CompactPillAction(
+                        icon = if (copied) Icons.Outlined.Check else AppIcons.ContentCopy,
+                        label = if (copied) "Copiado" else "Copiar",
+                        tint = if (copied) LumenEmeraldDark else MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = {
                             val cleaned = RichMessageParser.parseAssistantContent(
                                 message.content,
@@ -1130,44 +1261,88 @@ private fun AssistantMessageRow(
                             ).bodyText.ifBlank { message.content }
                             clipboardManager.setText(AnnotatedString(cleaned))
                             copied = true
-                        },
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Icon(
-                            imageVector = if (copied) Icons.Outlined.Check else AppIcons.ContentCopy,
-                            contentDescription = stringResource(R.string.cd_copy_message),
-                            tint = if (copied) LumenEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                        }
+                    )
+
+                    if (isLastAssistant) {
+                        CompactPillAction(
+                            icon = Icons.Outlined.Refresh,
+                            label = "Regenerar",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = onRegenerate
                         )
                     }
 
-                    if (showRegenerate) {
-                        IconButton(
-                            onClick = onRegenerate,
-                            modifier = Modifier.minimumInteractiveComponentSize()
+                    CompactPillAction(
+                        icon = AppIcons.NotificationsActive,
+                        label = "Guardar aviso",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = onNotify
+                    )
+                }
+            }
+
+            if (followUpSuggestions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    followUpSuggestions.forEach { chip ->
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = LumenEmeraldSoft.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, LumenEmerald.copy(alpha = 0.28f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { onQuickFollowUp(chip) }
+                                .testTag("followup_chip_${chip.lowercase().replace(" ", "_")}")
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = stringResource(R.string.cd_regenerate_message),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                text = chip,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = LumenEmeraldDark,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                             )
                         }
                     }
-
-                    IconButton(
-                        onClick = onNotify,
-                        modifier = Modifier.minimumInteractiveComponentSize()
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.NotificationsActive,
-                            contentDescription = stringResource(R.string.cd_notify_message),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CompactPillAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = tint
+            )
         }
     }
 }
@@ -1208,6 +1383,16 @@ fun ChatComposer(
         label = "send_scale"
     )
 
+    val borderColor by animateColorAsState(
+        targetValue = if (hasContent || isGenerating) {
+            LumenEmerald.copy(alpha = 0.5f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = tween(220),
+        label = "composer_border"
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1220,17 +1405,11 @@ fun ChatComposer(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
-                .then(
-                    if (!isChatUnlocked) {
-                        Modifier.clickable(onClick = onOpenModels)
-                    } else {
-                        Modifier
-                    }
-                ),
-            shape = RoundedCornerShape(28.dp),
+                .widthIn(max = 680.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(1.dp, borderColor),
+            shadowElevation = 1.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (pendingAttachments.isNotEmpty()) {
@@ -1268,11 +1447,10 @@ fun ChatComposer(
                             .padding(horizontal = 4.dp, vertical = 11.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        if (text.isEmpty() || !isChatUnlocked) {
+                        if (text.isEmpty()) {
                             val hintText = when {
-                                !isChatUnlocked && isDownloading -> "Descargando modelo ($downloadPercent%)…"
-                                !isChatUnlocked && pausedPercent != null -> "Descarga guardada ($pausedPercent%) · Toca para reanudar"
-                                !isChatUnlocked -> "Descarga Qwen2.5-0.5B-Instruct para chatear"
+                                isDownloading -> "Pregunta lo que quieras · Modelo al $downloadPercent%"
+                                pausedPercent != null -> "Pregunta lo que quieras…"
                                 pendingAttachments.isNotEmpty() -> "Pregunta sobre tus archivos…"
                                 else -> stringResource(R.string.chat_placeholder)
                             }
@@ -1284,28 +1462,27 @@ fun ChatComposer(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (isChatUnlocked) {
-                            BasicTextField(
-                                value = text,
-                                onValueChange = onTextChanged,
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    color = MaterialTheme.colorScheme.onSurface
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Sentences,
-                                    imeAction = ImeAction.Send
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onSend = {
-                                        if (hasContent && !isGenerating) onSend()
-                                    }
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("chat_input")
-                            )
-                        }
+                        BasicTextField(
+                            value = text,
+                            onValueChange = onTextChanged,
+                            maxLines = 6,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(LumenEmerald),
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Send
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (hasContent && !isGenerating) onSend()
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("chat_input")
+                        )
                     }
 
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1658,4 +1835,6 @@ fun MandatoryAppUpdateDialog(
         }
     }
 }
+
+
 

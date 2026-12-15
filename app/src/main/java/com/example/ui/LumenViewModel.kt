@@ -17,6 +17,9 @@ import com.example.data.ChatRepository
 import com.example.data.DeviceAccount
 import com.example.data.DeviceAccountManager
 import com.example.data.HybridOfflineAiRepository
+import com.example.data.InternalKnowledgeBase
+import com.example.data.OnlineKnowledgeResult
+import com.example.data.OnlineKnowledgeService
 import com.example.data.gguf.CuratedGgufPreset
 import com.example.data.gguf.GgufDownloadService
 import com.example.data.gguf.GgufDownloadState
@@ -24,6 +27,7 @@ import com.example.data.gguf.GgufEngineState
 import com.example.data.gguf.GgufModelManager
 import com.example.data.gguf.LocalGgufModel
 import com.example.data.gguf.OfflineLlamaEngine
+import com.example.ui.components.CodePreviewRequest
 import com.example.data.local.ConversationEntity
 import com.example.data.local.LumenDatabase
 import com.example.data.local.MessageEntity
@@ -76,10 +80,15 @@ data class LumenUiState(
     val ggufEngineState: GgufEngineState = GgufEngineState.Unloaded,
     val appUpdateState: AppUpdateState = AppUpdateState.Idle,
     val isUpdateRepoConfigured: Boolean = false,
-    val isOnline: Boolean = false
+    val isOnline: Boolean = false,
+    val expandedCodeBlockKeys: Set<String> = emptySet(),
+    val previewingCode: CodePreviewRequest? = null
 ) {
     val isOfflineModelReady: Boolean
         get() = ggufEngineState is GgufEngineState.Ready
+
+    val isChatUnlocked: Boolean
+        get() = true
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -109,6 +118,8 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
     )
     private val _pushBanner = MutableStateFlow<InAppPushBanner?>(null)
     private val _isOnline = MutableStateFlow(checkCurrentlyOnline(application))
+    private val _expandedCodeBlockKeys = MutableStateFlow<Set<String>>(emptySet())
+    private val _previewingCode = MutableStateFlow<CodePreviewRequest?>(null)
 
     private var generationJob: Job? = null
     private var bannerJob: Job? = null
@@ -138,6 +149,21 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         ) { convCount, msgCount -> convCount to msgCount }
     }
 
+    private data class ExtraUiExtras(
+        val expandedCodeBlockKeys: Set<String>,
+        val previewingCode: CodePreviewRequest?
+    )
+
+    private val extraUiFlow = combine(
+        _expandedCodeBlockKeys,
+        _previewingCode
+    ) { expandedKeys, previewReq ->
+        ExtraUiExtras(
+            expandedCodeBlockKeys = expandedKeys,
+            previewingCode = previewReq
+        )
+    }
+
     val uiState: StateFlow<LumenUiState> = combine(
         accountFlow,
         conversationsFlow,
@@ -157,7 +183,8 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         appUpdateManager.updateState,
         _isOnline,
         _pendingAttachments,
-        _hasAcceptedFileAccess
+        _hasAcceptedFileAccess,
+        extraUiFlow
     ) { values ->
         val account = values[0] as DeviceAccount?
         @Suppress("UNCHECKED_CAST")
@@ -184,6 +211,7 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val pendingAttachments = values[17] as List<ChatAttachment>
         val hasAcceptedFileAccess = values[18] as Boolean
+        val extras = values[19] as ExtraUiExtras
 
         val filteredConversations = if (searchQuery.isBlank()) {
             conversations
@@ -214,7 +242,9 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
             ggufEngineState = engineState,
             appUpdateState = appUpdateState,
             isUpdateRepoConfigured = appUpdateManager.isRepoConfigured(),
-            isOnline = isOnline
+            isOnline = isOnline,
+            expandedCodeBlockKeys = extras.expandedCodeBlockKeys,
+            previewingCode = extras.previewingCode
         )
     }.stateIn(
         scope = viewModelScope,
@@ -384,6 +414,22 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putBoolean("accepted_file_access", true).apply()
     }
 
+    fun toggleCodeBlockExpanded(blockKey: String) {
+        _expandedCodeBlockKeys.value = if (blockKey in _expandedCodeBlockKeys.value) {
+            _expandedCodeBlockKeys.value - blockKey
+        } else {
+            _expandedCodeBlockKeys.value + blockKey
+        }
+    }
+
+    fun openCodePreview(request: CodePreviewRequest) {
+        _previewingCode.value = request
+    }
+
+    fun dismissCodePreview() {
+        _previewingCode.value = null
+    }
+
     fun attachFromUri(uri: Uri, preferredKind: AttachmentKind? = null) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -504,32 +550,8 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
             append(AttachmentHelper.buildPromptContext(attachmentsToSend))
         }
 
-        if (!aiRepository.isLiveOfflineModelLoaded) {
-            val downloadState = uiState.value.ggufDownloadState
-            when {
-                downloadState is GgufDownloadState.Downloading -> showInAppBanner(
-                    title = "Descarga en progreso (${downloadState.percent}%)",
-                    message = "Espera a que ${downloadState.displayName} llegue al 100 % para chatear."
-                )
-                downloadState is GgufDownloadState.Paused -> showInAppBanner(
-                    title = "Descarga guardada al ${downloadState.percent}%",
-                    message = "Reanuda ${downloadState.displayName} para completarlo y chatear."
-                )
-                offlineEngine.engineState.value is GgufEngineState.Loading -> showInAppBanner(
-                    title = "Preparando modelo",
-                    message = "Espera unos segundos mientras se carga en memoria."
-                )
-                uiState.value.installedGgufModels.isNotEmpty() -> showInAppBanner(
-                    title = "Activa tu modelo",
-                    message = "Abre Modelos arriba y pulsa Activar para empezar a chatear."
-                )
-                else -> showInAppBanner(
-                    title = "Descarga el modelo primero",
-                    message = "Descarga Qwen2.5-0.5B-Instruct (491 MB) para poder chatear sin internet."
-                )
-            }
-            return
-        }
+        val canUseOnlineSilently = _isOnline.value
+        val hasLocalModel = aiRepository.isLiveOfflineModelLoaded
 
         val account = uiState.value.account ?: return
         if (overridePrompt == null) {
@@ -540,7 +562,6 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
         generationJob?.cancel()
         generationJob = viewModelScope.launch {
             _isGenerating.value = true
-            val isOfflineLive = aiRepository.isLiveOfflineModelLoaded
             var assistantMsgId: String? = null
             try {
                 val existingConvId = _activeConversationId.value
@@ -569,14 +590,74 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
                     conversationId = conversationId,
                     role = "assistant",
                     content = "",
-                    isSampleNotice = !isOfflineLive
+                    isSampleNotice = false
                 )
                 assistantMsgId = assistantMsg.id
                 _streamingMessageId.value = assistantMsg.id
 
+                val internalAnswer = InternalKnowledgeBase.generateSmartAnswer(
+                    rawPrompt = displayUserText,
+                    priorMessages = priorMessages,
+                    attachments = attachmentsToSend
+                )
+                val shouldFetchOnline = canUseOnlineSilently &&
+                    shouldFetchOnlineContext(displayUserText, hasLocalModel, internalAnswer.matchedTopicTitle)
+
+                var onlineResult: OnlineKnowledgeResult? = null
+                if (shouldFetchOnline) {
+                    onlineResult = OnlineKnowledgeService.searchWikipedia(displayUserText)
+                }
+
+                if (!hasLocalModel) {
+                    val finalText = when {
+                        internalAnswer.matchedTopicTitle in setOf("Cálculo", "Programación", "Seguimiento", "Archivos adjuntos") -> {
+                            internalAnswer.responseText
+                        }
+                        onlineResult != null && onlineResult.articles.isNotEmpty() -> {
+                            val onlineBody = OnlineKnowledgeService.formatDirectOnlineAnswer(
+                                userQuestion = displayUserText,
+                                result = onlineResult
+                            )
+                            val internalEntry = InternalKnowledgeBase.findBestEntry(displayUserText)
+                            if (internalEntry != null) {
+                                "$onlineBody\n\n**En resumen:**\n" +
+                                    internalEntry.keyPoints.joinToString("\n") { "- $it" }
+                            } else {
+                                onlineBody
+                            }
+                        }
+                        else -> internalAnswer.responseText
+                    }
+
+                    // Stream cleanly token-by-token so the chat feels fluid and responsive
+                    val tokens = finalText.split(Regex("(?<=\\s)"))
+                    val streamed = StringBuilder()
+                    delay(120L)
+                    for (token in tokens) {
+                        streamed.append(token)
+                        repository.updateMessageContent(assistantMsg.id, streamed.toString())
+                        delay(11L)
+                    }
+                    repository.updateMessageContent(assistantMsg.id, finalText)
+                    notifyIfEnabled(account, finalText)
+                    return@launch
+                }
+
+                val enrichedPrompt = buildString {
+                    append(promptForLlm)
+                    val internalContext = InternalKnowledgeBase.buildPromptContext(displayUserText)
+                    if (internalContext.isNotBlank()) {
+                        append(internalContext)
+                    }
+                    if (onlineResult != null && onlineResult.articles.isNotEmpty()) {
+                        append(OnlineKnowledgeService.buildPromptContext(onlineResult))
+                    }
+                }
+
                 val buffer = StringBuilder()
+                var completedText: String? = null
                 aiRepository.streamReply(
-                    prompt = promptForLlm,
+                    prompt = enrichedPrompt,
                     priorMessages = priorMessages,
                     systemPrompt = DeviceAccount.DEFAULT_SYSTEM_PROMPT
                 ).collect { event ->
@@ -586,25 +667,14 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
                             repository.updateMessageContent(assistantMsg.id, buffer.toString())
                         }
                         is AiStreamEvent.Completed -> {
-                            repository.updateMessageContent(assistantMsg.id, event.fullText)
+                            completedText = event.fullText
                         }
                     }
                 }
 
-                val currentAccount = uiState.value.account
-                if (currentAccount?.notificationsEnabled == true && currentAccount.notifyOnResponseReady) {
-                    val preview = buffer.toString()
-                        .replace("[Respuesta de muestra · Sin modelo GGUF activo]", "")
-                        .trim()
-                        .take(90)
-                    if (preview.isNotEmpty()) {
-                        LumenNotificationHelper.showNotification(
-                            context = getApplication(),
-                            title = "Lumen AI respondió",
-                            body = preview
-                        )
-                    }
-                }
+                val baseFinal = (completedText ?: buffer.toString()).trim().ifEmpty { "Listo." }
+                repository.updateMessageContent(assistantMsg.id, baseFinal)
+                notifyIfEnabled(account, baseFinal)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -612,12 +682,51 @@ class LumenViewModel(application: Application) : AndroidViewModel(application) {
                 if (id != null) {
                     repository.updateMessageContent(
                         id,
-                        "No se pudo generar con el modelo GGUF: ${e.localizedMessage ?: "error inesperado"}."
+                        "No se pudo generar la respuesta: ${e.localizedMessage ?: "error inesperado"}."
                     )
                 }
             } finally {
                 _isGenerating.value = false
                 _streamingMessageId.value = null
+            }
+        }
+    }
+
+    private fun shouldFetchOnlineContext(
+        prompt: String,
+        hasLocalModel: Boolean,
+        matchedCategory: String?
+    ): Boolean {
+        if (matchedCategory in setOf("Cálculo", "Programación", "Seguimiento", "Archivos adjuntos")) {
+            return false
+        }
+        val lower = prompt.trim().lowercase()
+        val trivialGreetings = setOf(
+            "hola", "hola!", "buenas", "buenos días", "buenos dias", "gracias",
+            "ok", "vale", "adiós", "adios", "quién eres", "quien eres"
+        )
+        if (lower in trivialGreetings) return false
+        val pureCodeCreation = (lower.contains("código") || lower.contains("codigo") ||
+            lower.contains("escribe un programa") || lower.contains("crea una tarjeta") ||
+            lower.contains("cuadrado animado")) &&
+            !lower.contains("qué es") && !lower.contains("que es") && !lower.contains("historia")
+        if (pureCodeCreation) return false
+        return !hasLocalModel || lower.length >= 6
+    }
+
+    private fun notifyIfEnabled(account: DeviceAccount, responseText: String) {
+        val currentAccount = uiState.value.account ?: account
+        if (currentAccount.notificationsEnabled && currentAccount.notifyOnResponseReady) {
+            val preview = responseText
+                .replace("[Respuesta de muestra · Sin modelo GGUF activo]", "")
+                .trim()
+                .take(90)
+            if (preview.isNotEmpty()) {
+                LumenNotificationHelper.showNotification(
+                    context = getApplication(),
+                    title = "Lumen AI respondió",
+                    body = preview
+                )
             }
         }
     }

@@ -137,7 +137,10 @@ private fun LumenAppRoot(
                 onAttachUri = viewModel::attachFromUri,
                 onRemovePendingAttachment = viewModel::removePendingAttachment,
                 onAcceptFileAccess = viewModel::acceptFileAccess,
-                onOpenAttachmentExternally = viewModel::openAttachmentExternally
+                onOpenAttachmentExternally = viewModel::openAttachmentExternally,
+                onToggleCodeExpanded = viewModel::toggleCodeBlockExpanded,
+                onOpenCodePreview = viewModel::openCodePreview,
+                onDismissCodePreview = viewModel::dismissCodePreview
             )
         }
     }

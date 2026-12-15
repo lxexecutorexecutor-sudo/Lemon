@@ -626,7 +626,9 @@ fun DeviceAccountAndNotificationsSheet(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
 
             Text(
                 text = "Notificaciones push",
