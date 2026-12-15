@@ -10,8 +10,8 @@ packages:
     branch: main
 settings:
   base:
-    MARKETING_VERSION: "1.5"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "1.6"
+    CURRENT_PROJECT_VERSION: "6"
     SWIFT_VERSION: "5.10"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
 targets:

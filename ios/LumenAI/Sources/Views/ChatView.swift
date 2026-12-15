@@ -706,7 +706,7 @@ struct SettingsSheet: View {
                     }
                 }
                 Section("Aplicación") {
-                    LabeledContent("Versión", value: "v1.5 (iOS)")
+                    LabeledContent("Versión", value: "v1.6 (iOS)")
                     Button("Ver bienvenida") {
                         dismiss()
                         store.reopenWelcome()
